@@ -3419,6 +3419,38 @@ summary:focus-visible,
   }
 }
 
+.rx-cats {
+  margin-bottom: 10px;
+}
+
+@media (max-width: 480px) {
+  .rx-cats {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    width: 100%;
+  }
+  .trigger-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 9px 10px;
+  }
+  .trigger-row__left {
+    flex: 1 1 100%;
+  }
+  .trigger-row__text {
+    flex: 1;
+  }
+  .trigger-row__name {
+    white-space: normal;
+  }
+  .trigger-row__right {
+    width: 100%;
+    justify-content: flex-end;
+    padding-left: 18px;
+  }
+}
+
 /* Reduced Motion Compliance */
 @media (prefers-reduced-motion: reduce) {
   *,
