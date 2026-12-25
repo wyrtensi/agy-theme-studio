@@ -1,0 +1,67 @@
+{
+  "name": "agy-theme-studio",
+  "displayName": "AGY Theme Studio",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Visual theme studio, WebGL2 shader and animated SVG wallpaper engine, WCAG AA contrast validator, adaptive live HUD widgets, and live chat/project/status theme switcher for Antigravity.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wyrtensi/agy-theme-studio.git"
+  },
+  "homepage": "https://github.com/wyrtensi/agy-theme-studio#readme",
+  "bugs": {
+    "url": "https://github.com/wyrtensi/agy-theme-studio/issues"
+  },
+  "keywords": [
+    "antigravity",
+    "plugin",
+    "theme",
+    "agy-theme-studio",
+    "mcp",
+    "mcp-app",
+    "svg",
+    "wcag",
+    "widgets"
+  ],
+  "main": "dist/server.mjs",
+  "files": [
+    "dist/",
+    "assets/logo.svg",
+    "assets/bundled/",
+    "themes/",
+    "skills/",
+    "plugin.json",
+    "mcp_config.json",
+    "hooks.json",
+    "LICENSE",
+    "README.md",
+    "README.ru.md"
+  ],
+  "engines": {
+    "node": "^20.19.0 || >=22.5.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:server": "node scripts/build.mjs",
+    "build:ui": "vite build",
+    "build": "npm run build:server && npm run build:ui",
+    "test": "node scripts/run-tests.mjs",
+    "install:local": "node scripts/install-local.mjs",
+    "package": "node scripts/package-zip.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@paper-design/shaders": "0.0.84",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

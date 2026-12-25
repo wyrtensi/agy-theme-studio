@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build server, hook, and UI bundle
+        run: npm run build
+
+      - name: Run unit test suite
+        run: npm test
+
+      - name: Privacy and local-path gate
+        run: |
+          node --input-type=module -e '
+            import { readdirSync, readFileSync, statSync } from "node:fs";
+            import path from "node:path";
+
+            const scanDirs = ["src", "test", "scripts", "skills", "docs", ".github"];
+            const scanFiles = ["README.md", "README.ru.md", "DESIGN.md", "LICENSE", "plugin.json", "package.json", "assets/logo.svg", "mcp_config.json", "hooks.json"];
+            const skipExts = new Set([".png", ".webp", ".jpg", ".jpeg", ".zip"]);
+            const encoded = [
+              "d3ktaHVi",
+              "d3lfaHVi",
+              "d3kgaHVi",
+              "d3lodWI=",
+              "QzpcVXNlcnM=",
+              "RDpcaHVi",
+              "YzovdXNlcnM=",
+              "QGdtYWlsLmNvbQ==",
+              "cHVzaF9xdW90YQ==",
+              "YW50aWdyYXZpdHktcXVvdGE=",
+              "Z2VtaW5pLTVo",
+              "Z2VtaW5pLXdlZWtseQ==",
+              "MzMxMDA=",
+              "MzQzMTg=",
+              "MzMwMDA=",
+            ];
+            const tokens = encoded.map((s) => Buffer.from(s, "base64").toString("utf8").toLowerCase());
+            const files = [];
+            const walk = (dir) => {
+              let entries = [];
+              try { entries = readdirSync(dir); } catch { return; }
+              for (const entry of entries) {
+                const full = path.join(dir, entry);
+                const st = statSync(full);
+                if (st.isDirectory()) walk(full);
+                else if (st.isFile() && !skipExts.has(path.extname(full).toLowerCase())) files.push(full);
+              }
+            };
+            for (const dir of scanDirs) walk(dir);
+            for (const f of scanFiles) {
+              try { if (statSync(f).isFile()) files.push(f); } catch {}
+            }
+            const violations = [];
+            for (const file of files) {
+              if (file.replace(/\\/g, "/").endsWith(".github/workflows/ci.yml")) continue;
+              const content = readFileSync(file, "utf8").toLowerCase();
+              for (const tok of tokens) {
+                if (content.includes(tok)) {
+                  violations.push(`${file} matched blocked token`);
+                  break;
+                }
+              }
+            }
+            if (violations.length > 0) {
+              console.error("Privacy gate failed:\n" + violations.join("\n"));
+              process.exit(1);
+            }
+            console.log(`Privacy gate passed (${files.length} files scanned).`);
+          '

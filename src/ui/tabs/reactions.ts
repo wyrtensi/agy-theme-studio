@@ -1,0 +1,843 @@
+import {
+  ANIMATION_KINDS,
+  TRIGGER_KEYS,
+  type AnimationKind,
+  type EffectPulse,
+  type ThemeRecipe,
+  type TriggerConfig,
+  type TriggerKey,
+} from "../../shared/types.ts";
+import {
+  compileSvgLocal,
+  createSwitch,
+  el,
+  icon,
+  normalizePickerHex,
+  svgToDataUrl,
+  syncRangeTrack,
+  type StudioContext,
+} from "../app.ts";
+import type { I18nKey } from "../i18n.ts";
+
+const LIFECYCLE_TRIGGERS: readonly TriggerKey[] = [
+  "messageSent",
+  "firstPromptOfDay",
+  "sessionStart",
+  "chatSwitched",
+  "thinkingTurn",
+  "turnDone",
+  "turnError",
+  "turnCanceled",
+];
+
+const TOOL_AND_SESSION_TRIGGERS: readonly TriggerKey[] = [
+  "toolCall:command",
+  "toolCall:edit",
+  "toolCall:browser",
+  "toolCall:subagent",
+  "subagentFinished",
+  "toolError",
+  "burstActivity",
+  "longRunMilestone",
+  "contextHigh",
+  "agentCustom",
+];
+
+const CROSS_SESSION_TRIGGERS: readonly TriggerKey[] = [
+  "otherSessionDone",
+  "otherSessionError",
+  "otherSessionSignal",
+];
+
+const QUICK_SHOWCASE_EFFECTS: readonly AnimationKind[] = [
+  "waterRippleUp",
+  "prismRefraction",
+  "emberRise",
+  "auroraCurtain",
+  "sonarPing",
+  "petalDrift",
+  "edgeBeacon",
+  "cornerFlare",
+  "horizonShimmer",
+  "starlightDrift",
+  "chromaticWave",
+  "liquidCausticEdge",
+];
+
+function defaultTriggerConfig(key: TriggerKey, recipe: ThemeRecipe): TriggerConfig {
+  switch (key) {
+    case "messageSent":
+      return { enabled: true, accentColor: recipe.seeds.primary, animation: "waterRippleUp", intensity: 0.36, durationMs: 2600 };
+    case "firstPromptOfDay":
+      return { enabled: false, accentColor: recipe.seeds.primary, animation: "auroraCurtain", intensity: 0.36, durationMs: 3400 };
+    case "sessionStart":
+      return { enabled: false, accentColor: recipe.seeds.link, animation: "crossfade", intensity: 0.28, durationMs: 2200 };
+    case "chatSwitched":
+      return { enabled: false, accentColor: recipe.seeds.link, animation: "petalDrift", intensity: 0.28, durationMs: 2400 };
+    case "thinkingTurn":
+      return { enabled: true, accentColor: recipe.seeds.primary, animation: "breathe", intensity: 0.3, durationMs: 4200 };
+    case "turnDone":
+      return { enabled: true, accentColor: recipe.seeds.success, animation: "sweep", intensity: 0.34, durationMs: 2500, autoReturnMs: 8000 };
+    case "turnError":
+      return { enabled: true, accentColor: recipe.seeds.error, animation: "halo", intensity: 0.4, durationMs: 3000 };
+    case "turnCanceled":
+      return { enabled: false, accentColor: recipe.seeds.warning, animation: "crossfade", intensity: 0.28, durationMs: 2000 };
+    case "toolCall:command":
+      return { enabled: false, accentColor: recipe.seeds.link, animation: "sonarPing", intensity: 0.26, durationMs: 2000 };
+    case "toolCall:edit":
+      return { enabled: false, accentColor: recipe.seeds.primary, animation: "prismRefraction", intensity: 0.28, durationMs: 2200 };
+    case "toolCall:browser":
+      return { enabled: false, accentColor: recipe.seeds.link, animation: "sweep", intensity: 0.26, durationMs: 2200 };
+    case "toolCall:subagent":
+      return { enabled: false, accentColor: recipe.seeds.primary, animation: "dualPulse", intensity: 0.28, durationMs: 2200 };
+    case "subagentFinished":
+      return { enabled: false, accentColor: recipe.seeds.success, animation: "sonarPing", intensity: 0.34, durationMs: 2400 };
+    case "toolError":
+      return { enabled: false, accentColor: recipe.seeds.error, animation: "dualPulse", intensity: 0.35, durationMs: 2200 };
+    case "burstActivity":
+      return { enabled: false, accentColor: recipe.seeds.warning, animation: "emberRise", intensity: 0.32, durationMs: 2600, cooldownMs: 30000 };
+    case "longRunMilestone":
+      return { enabled: false, accentColor: recipe.seeds.link, animation: "sweep", intensity: 0.26, durationMs: 2400 };
+    case "contextHigh":
+      return { enabled: false, accentColor: recipe.seeds.warning, animation: "halo", intensity: 0.3, durationMs: 2600 };
+    case "agentCustom":
+      return { enabled: false, accentColor: recipe.seeds.primary, animation: "halo", intensity: 0.34, durationMs: 2600 };
+    case "otherSessionDone":
+      return { enabled: true, accentColor: recipe.seeds.success, animation: "edgeBeacon", intensity: 0.3, durationMs: 2200 };
+    case "otherSessionError":
+      return { enabled: true, accentColor: recipe.seeds.error, animation: "cornerFlare", intensity: 0.34, durationMs: 2400 };
+    case "otherSessionSignal":
+      return { enabled: true, accentColor: recipe.seeds.link, animation: "horizonShimmer", intensity: 0.28, durationMs: 2200 };
+  }
+}
+
+function mapTriggerToEffectName(key: TriggerKey): string {
+  switch (key) {
+    case "messageSent":
+      return "waterRippleUp";
+    case "firstPromptOfDay":
+      return "auroraCurtain";
+    case "sessionStart":
+      return "focus";
+    case "chatSwitched":
+      return "petalDrift";
+    case "thinkingTurn":
+      return "working";
+    case "turnDone":
+      return "done";
+    case "turnError":
+      return "error";
+    case "turnCanceled":
+    case "contextHigh":
+      return "warning";
+    case "toolCall:command":
+    case "subagentFinished":
+      return "sonarPing";
+    case "toolCall:edit":
+      return "prismRefraction";
+    case "toolCall:browser":
+      return "focus";
+    case "toolCall:subagent":
+      return "custom";
+    case "toolError":
+      return "error";
+    case "burstActivity":
+      return "emberRise";
+    case "longRunMilestone":
+      return "celebrate";
+    case "agentCustom":
+      return "custom";
+    case "otherSessionDone":
+      return "edgeBeacon";
+    case "otherSessionError":
+      return "cornerFlare";
+    case "otherSessionSignal":
+      return "horizonShimmer";
+  }
+}
+
+function showcaseAccentColor(animation: AnimationKind, recipe: ThemeRecipe): string {
+  switch (animation) {
+    case "waterRippleUp":
+      return recipe.seeds.primary;
+    case "prismRefraction":
+      return recipe.seeds.link;
+    case "emberRise":
+      return recipe.seeds.warning;
+    case "auroraCurtain":
+      return recipe.seeds.success;
+    case "sonarPing":
+      return recipe.seeds.primary;
+    case "petalDrift":
+      return recipe.seeds.link;
+    case "edgeBeacon":
+      return recipe.seeds.success;
+    case "cornerFlare":
+      return recipe.seeds.error;
+    case "horizonShimmer":
+      return recipe.seeds.link;
+    case "starlightDrift":
+      return recipe.seeds.primary;
+    case "chromaticWave":
+      return recipe.seeds.link;
+    case "liquidCausticEdge":
+      return recipe.seeds.primary;
+    default:
+      return recipe.seeds.primary;
+  }
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function fallbackAccentColor(key: TriggerKey, current: ThemeRecipe): string {
+  return defaultTriggerConfig(key, current).accentColor ?? current.seeds.primary;
+}
+
+let previewPulse: EffectPulse | null = null;
+let lastFiredLabel: string | null = null;
+let triggerFilter: "all" | "enabled" = "all";
+const expandedTriggers = new Set<TriggerKey>();
+
+export function renderReactionsTab(
+  container: HTMLElement,
+  ctx: StudioContext,
+): void {
+  const recipe = ctx.getSelectedTheme();
+  const root = el("div", { className: "readable-measure" });
+  container.appendChild(root);
+
+  const enabledCount = TRIGGER_KEYS.filter(
+    (k) => (recipe.triggers[k] ?? defaultTriggerConfig(k, recipe)).enabled,
+  ).length;
+
+  // 1. Top Workspace Bar
+  const themeSelect = el("select", { className: "select select--compact", attrs: { style: "max-width: 210px;" } });
+  for (const th of ctx.state.themes) {
+    const opt = el("option", {
+      text: `${th.name} (${ctx.tr(th.mode === "dark" ? "app.mode.dark" : "app.mode.light")})`,
+      attrs: { value: th.id },
+    });
+    if (th.id === recipe.id) opt.selected = true;
+    themeSelect.appendChild(opt);
+  }
+  themeSelect.addEventListener("change", () => {
+    ctx.selectTheme(themeSelect.value);
+  });
+
+  const filterSeg = el("div", { className: "segmented", attrs: { role: "group" } });
+  const allBtn = el("button", {
+    className: "segmented__btn tabular",
+    text: ctx.tr("reactions.filterAll", { count: TRIGGER_KEYS.length }),
+    attrs: { type: "button", "aria-pressed": String(triggerFilter === "all") },
+  });
+  const enabledBtn = el("button", {
+    className: "segmented__btn tabular",
+    text: ctx.tr("reactions.filterEnabled", { count: enabledCount }),
+    attrs: { type: "button", "aria-pressed": String(triggerFilter === "enabled") },
+  });
+  allBtn.addEventListener("click", () => {
+    triggerFilter = "all";
+    ctx.render();
+  });
+  enabledBtn.addEventListener("click", () => {
+    triggerFilter = "enabled";
+    ctx.render();
+  });
+  filterSeg.append(allBtn, enabledBtn);
+
+  const testRippleBtn = el(
+    "button",
+    { className: "btn btn--primary btn--sm", attrs: { type: "button" } },
+    icon("play", 12),
+    el("span", { text: ctx.tr("reactions.testRipple") }),
+  );
+  testRippleBtn.addEventListener("click", () => {
+    const current = ctx.getSelectedTheme();
+    const cfg = current.triggers.messageSent ?? defaultTriggerConfig("messageSent", current);
+    fireLiveTest("messageSent", cfg);
+  });
+
+  root.appendChild(
+    el(
+      "div",
+      { className: "workspace-bar" },
+      el("div", { className: "workspace-bar__group" }, themeSelect, filterSeg),
+      el("div", { className: "workspace-bar__group" }, testRippleBtn),
+    ),
+  );
+
+  // 1b. Compact Reaction Scope Banner
+  const rs = ctx.state.settings.reactionScope;
+  const cs = ctx.state.settings.crossSessionSignals;
+  const lockedId = ctx.state.settings.lockedSessionId;
+  const lockedMatch = lockedId
+    ? ctx.state.recentConversations.find(
+        (c) => c.sessionRootId === lockedId || c.conversationId === lockedId,
+      )
+    : undefined;
+  const scopeText =
+    rs === "lockedSession"
+      ? ctx.tr("reactions.scope.lockedPrefix", {
+          name: lockedMatch?.title || (lockedId ? lockedId.slice(0, 12) : ctx.tr("pins.unknown")),
+        })
+      : ctx.tr(`reactions.scope.${rs}` as I18nKey);
+  root.appendChild(
+    el(
+      "div",
+      { className: "scope-banner" },
+      el(
+        "div",
+        { className: "workspace-bar__group" },
+        icon("activity", 13),
+        el("span", { className: "muted", text: `${ctx.tr("reactions.scope.label")}:` }),
+        el("strong", { text: scopeText }),
+      ),
+      createSwitch({
+        label: ctx.tr("reactions.cross.toggle"),
+        checked: cs.enabled,
+        onChange: (checked) => {
+          void ctx.updateSettings({ crossSessionSignals: { ...cs, enabled: checked } });
+        },
+      }),
+    ),
+  );
+
+  // 2. Live Pulse Stage + Quick Showcase
+  const previewImg = el("img", {
+    className: "reactions-stage__img",
+    attrs: { alt: "Live reaction effect preview" },
+  });
+  const stagePill = el("span", {
+    className: "reactions-stage__pill tabular",
+    text: lastFiredLabel ?? ctx.tr("reactions.idleStage"),
+  });
+  const stageCanvas = el(
+    "div",
+    { className: "reactions-stage__canvas" },
+    previewImg,
+    stagePill,
+  );
+  stageCanvas.style.backgroundColor = recipe.seeds.background;
+
+  function renderPreviewPulse(): void {
+    const current = ctx.getSelectedTheme();
+    const compiled = compileSvgLocal(current, "chat", {
+      baseStatus: "idle",
+      pulse: previewPulse,
+    });
+    previewImg.src = svgToDataUrl(compiled.svg);
+    stagePill.textContent = lastFiredLabel ?? ctx.tr("reactions.idleStage");
+  }
+
+  function fireLiveTest(key: TriggerKey, cfg: TriggerConfig): void {
+    const current = ctx.getSelectedTheme();
+    const now = Date.now();
+    const resolvedAnim: AnimationKind =
+      cfg.animation === "none" ? "waterRippleUp" : cfg.animation;
+    const resolvedColor = cfg.accentColor ?? fallbackAccentColor(key, current);
+    const durationMs = clampInt(cfg.durationMs, 100, 60000);
+    const autoReturnMs =
+      cfg.autoReturnMs !== undefined
+        ? clampInt(cfg.autoReturnMs, 0, 600000)
+        : undefined;
+    const customSvgFragment =
+      resolvedAnim === "customSvgEffect" && cfg.customSvgFragment?.trim()
+        ? cfg.customSvgFragment
+        : undefined;
+    previewPulse = {
+      nonce: `ui-${now}`,
+      trigger: key,
+      color: resolvedColor,
+      animation: resolvedAnim,
+      intensity: cfg.intensity,
+      durationMs,
+      createdAt: now,
+      expiresAt: now + durationMs,
+      customSvgFragment,
+    };
+    lastFiredLabel = ctx.tr("reactions.lastFired", {
+      name: ctx.tr(`anim.${resolvedAnim}` as I18nKey),
+      sec: (durationMs / 1000).toFixed(1),
+    });
+    renderPreviewPulse();
+    void ctx.triggerEffect({
+      effect: mapTriggerToEffectName(key),
+      color: resolvedColor,
+      animation: resolvedAnim,
+      durationMs,
+      autoReturnMs,
+      intensity: cfg.intensity,
+      ...(customSvgFragment !== undefined ? { customSvgFragment } : {}),
+    });
+  }
+
+  function fireShowcaseTest(animation: AnimationKind): void {
+    const current = ctx.getSelectedTheme();
+    const now = Date.now();
+    const color = showcaseAccentColor(animation, current);
+    const durationMs = 2800;
+    const intensity = 0.4;
+    previewPulse = {
+      nonce: `ui-showcase-${now}`,
+      trigger: animation === "waterRippleUp" ? "messageSent" : "agentCustom",
+      color,
+      animation,
+      intensity,
+      durationMs,
+      createdAt: now,
+      expiresAt: now + durationMs,
+    };
+    lastFiredLabel = ctx.tr("reactions.lastFired", {
+      name: ctx.tr(`anim.${animation}` as I18nKey),
+      sec: (durationMs / 1000).toFixed(1),
+    });
+    renderPreviewPulse();
+    void ctx.triggerEffect({
+      effect: animation,
+      color,
+      animation,
+      durationMs,
+      intensity,
+    });
+  }
+
+  renderPreviewPulse();
+
+  const showcaseStrip = el(
+    "div",
+    { className: "reactions-stage__showcase" },
+    el("span", { className: "field__label", text: ctx.tr("reactions.quickTest") }),
+  );
+  for (const animKind of QUICK_SHOWCASE_EFFECTS) {
+    const dot = el("span", { className: "showcase-pill__dot" });
+    dot.style.backgroundColor = showcaseAccentColor(animKind, recipe);
+    const pill = el(
+      "button",
+      {
+        className: "showcase-pill",
+        attrs: { type: "button", "data-showcase-effect": animKind },
+      },
+      dot,
+      el("span", { text: ctx.tr(`anim.${animKind}` as I18nKey) }),
+    );
+    pill.addEventListener("click", () => {
+      fireShowcaseTest(animKind);
+    });
+    showcaseStrip.appendChild(pill);
+  }
+
+  root.appendChild(
+    el("section", { className: "reactions-stage" }, stageCanvas, showcaseStrip),
+  );
+
+  function mutateTrigger(
+    key: TriggerKey,
+    fn: (cfg: TriggerConfig) => void,
+    rerender = false,
+  ): void {
+    void ctx.mutateSelectedTheme(
+      (draft) => {
+        const existing = draft.triggers[key] ?? defaultTriggerConfig(key, draft);
+        const next = structuredClone(existing);
+        fn(next);
+        draft.triggers[key] = next;
+      },
+      { rerender },
+    );
+  }
+
+  function buildTimelineItem(key: TriggerKey): HTMLElement {
+    const cfg = recipe.triggers[key] ?? defaultTriggerConfig(key, recipe);
+    const isOpen = expandedTriggers.has(key);
+    const resolvedColor = cfg.accentColor ?? fallbackAccentColor(key, recipe);
+
+    const item = el("div", {
+      className: "trigger-item",
+      attrs: { "data-open": String(isOpen) },
+    });
+
+    const nodeDot = el("span", { className: "trigger-row__node" });
+    if (cfg.enabled) {
+      nodeDot.style.backgroundColor = resolvedColor;
+    }
+
+    const animLabelEl = el("span", {
+      className: "trigger-row__anim",
+      text: ctx.tr(`anim.${cfg.animation}` as I18nKey),
+    });
+    const colorDotEl = el("span", { className: "trigger-row__dot" });
+    colorDotEl.style.backgroundColor = resolvedColor;
+    const durLabelEl = el("span", {
+      className: "trigger-row__dur",
+      text: `${(cfg.durationMs / 1000).toFixed(1)}s`,
+    });
+
+    const toggleSwitch = createSwitch({
+      checked: cfg.enabled,
+      ariaLabel: ctx.tr(`trigger.${key}` as I18nKey),
+      onChange: (checked) => {
+        nodeDot.style.backgroundColor = checked ? resolvedColor : "";
+        mutateTrigger(
+          key,
+          (d) => {
+            d.enabled = checked;
+          },
+          triggerFilter === "enabled",
+        );
+      },
+    });
+
+    const playBtn = el(
+      "button",
+      {
+        className: "btn btn--ghost btn--icon-xs",
+        attrs: {
+          type: "button",
+          title: ctx.tr("reactions.testLive"),
+          "aria-label": `${ctx.tr("reactions.testLive")}: ${ctx.tr(`trigger.${key}` as I18nKey)}`,
+        },
+      },
+      icon("play", 12),
+    );
+    playBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const liveCfg = ctx.getSelectedTheme().triggers[key] ?? cfg;
+      fireLiveTest(key, liveCfg);
+    });
+
+    const trayWrap = el("div", {
+      className: "tray-collapse",
+      attrs: { "data-open": String(isOpen) },
+    });
+
+    const row = el(
+      "div",
+      { className: "trigger-row" },
+      el(
+        "div",
+        { className: "trigger-row__left" },
+        nodeDot,
+        toggleSwitch,
+        el(
+          "div",
+          { className: "trigger-row__text" },
+          el("span", {
+            className: "trigger-row__name",
+            text: ctx.tr(`trigger.${key}` as I18nKey),
+          }),
+          el("span", {
+            className: "trigger-row__desc",
+            text: ctx.tr(`trigger.${key}.desc` as I18nKey),
+            attrs: { title: ctx.tr(`trigger.${key}.desc` as I18nKey) },
+          }),
+        ),
+      ),
+      el(
+        "div",
+        { className: "trigger-row__right" },
+        animLabelEl,
+        colorDotEl,
+        durLabelEl,
+        playBtn,
+        icon("chevronRight", 14, "trigger-row__chev"),
+      ),
+    );
+
+    row.addEventListener("click", () => {
+      const nextOpen = !expandedTriggers.has(key);
+      if (nextOpen) expandedTriggers.add(key);
+      else expandedTriggers.delete(key);
+      item.setAttribute("data-open", String(nextOpen));
+      trayWrap.setAttribute("data-open", String(nextOpen));
+    });
+
+    // Parameter tray contents
+    const animSelect = el("select", { className: "select select--compact" });
+    for (const kind of ANIMATION_KINDS) {
+      const opt = el("option", {
+        text: ctx.tr(`anim.${kind}` as I18nKey),
+        attrs: { value: kind },
+      });
+      if (kind === cfg.animation) opt.selected = true;
+      animSelect.appendChild(opt);
+    }
+
+    const customFragWrap = el("div");
+    const renderCustomFrag = (anim: AnimationKind): void => {
+      customFragWrap.replaceChildren();
+      if (anim !== "customSvgEffect") return;
+      const fragArea = el("textarea", {
+        className: "textarea textarea--mono",
+        attrs: { rows: "3" },
+      });
+      fragArea.value = (ctx.getSelectedTheme().triggers[key] ?? cfg).customSvgFragment ?? "";
+      fragArea.addEventListener("input", () => {
+        mutateTrigger(key, (d) => {
+          d.customSvgFragment = fragArea.value;
+        });
+      });
+      customFragWrap.appendChild(
+        el(
+          "label",
+          { className: "field" },
+          el("span", { className: "field__label", text: ctx.tr("reactions.customFragment") }),
+          fragArea,
+        ),
+      );
+    };
+    renderCustomFrag(cfg.animation);
+
+    animSelect.addEventListener("change", () => {
+      const nextAnim = animSelect.value as AnimationKind;
+      animLabelEl.textContent = ctx.tr(`anim.${nextAnim}` as I18nKey);
+      mutateTrigger(key, (d) => {
+        d.animation = nextAnim;
+      });
+      renderCustomFrag(nextAnim);
+    });
+
+    const colorPicker = el("input", {
+      className: "swatch-picker",
+      attrs: {
+        type: "color",
+        value: normalizePickerHex(resolvedColor),
+        "aria-label": ctx.tr("reactions.accentColor"),
+      },
+    });
+    const colorHex = el("input", {
+      className: "input input--mono",
+      attrs: {
+        type: "text",
+        value: cfg.accentColor ?? "",
+        placeholder: ctx.tr("app.inherit"),
+      },
+    });
+    colorPicker.addEventListener("input", () => {
+      const hex = colorPicker.value.toLowerCase();
+      colorHex.value = hex;
+      colorDotEl.style.backgroundColor = hex;
+      if (cfg.enabled) nodeDot.style.backgroundColor = hex;
+      mutateTrigger(key, (d) => {
+        d.accentColor = hex;
+      });
+    });
+    colorHex.addEventListener("change", () => {
+      const val = colorHex.value.trim();
+      if (!val) {
+        const fb = fallbackAccentColor(key, ctx.getSelectedTheme());
+        colorDotEl.style.backgroundColor = fb;
+        mutateTrigger(key, (d) => {
+          delete d.accentColor;
+        });
+        return;
+      }
+      if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(val)) {
+        colorPicker.value = normalizePickerHex(val);
+        colorDotEl.style.backgroundColor = val;
+        mutateTrigger(key, (d) => {
+          d.accentColor = val;
+        });
+      }
+    });
+
+    const intensityVal = el("span", {
+      className: "field__value",
+      text: cfg.intensity.toFixed(2),
+    });
+    const intensityRange = el("input", {
+      className: "studio-range",
+      attrs: {
+        type: "range",
+        min: "0.1",
+        max: "1",
+        step: "0.02",
+        value: String(cfg.intensity),
+      },
+    });
+    syncRangeTrack(intensityRange);
+    intensityRange.addEventListener("input", () => {
+      const n = Number(intensityRange.value);
+      syncRangeTrack(intensityRange);
+      intensityVal.textContent = n.toFixed(2);
+      mutateTrigger(key, (d) => {
+        d.intensity = n;
+      });
+    });
+
+    const durationInput = el("input", {
+      className: "input input--mono",
+      attrs: { type: "number", min: "100", max: "60000", step: "100", value: String(cfg.durationMs) },
+    });
+    durationInput.addEventListener("input", () => {
+      const n = Number(durationInput.value);
+      if (Number.isFinite(n) && n >= 100) {
+        const clamped = clampInt(n, 100, 60000);
+        durLabelEl.textContent = `${(clamped / 1000).toFixed(1)}s`;
+        mutateTrigger(key, (d) => {
+          d.durationMs = clamped;
+        });
+      }
+    });
+    durationInput.addEventListener("change", () => {
+      const n = Number(durationInput.value);
+      if (Number.isFinite(n)) {
+        const clamped = clampInt(n, 100, 60000);
+        durationInput.value = String(clamped);
+        durLabelEl.textContent = `${(clamped / 1000).toFixed(1)}s`;
+        mutateTrigger(key, (d) => {
+          d.durationMs = clamped;
+        });
+      }
+    });
+
+    const autoReturnInput = el("input", {
+      className: "input input--mono",
+      attrs: {
+        type: "number",
+        min: "0",
+        max: "600000",
+        step: "500",
+        value: cfg.autoReturnMs !== undefined ? String(cfg.autoReturnMs) : "",
+        placeholder: ctx.tr("app.none"),
+      },
+    });
+    autoReturnInput.addEventListener("input", () => {
+      const raw = autoReturnInput.value.trim();
+      if (raw === "") {
+        mutateTrigger(key, (d) => {
+          delete d.autoReturnMs;
+        });
+        return;
+      }
+      const n = Number(raw);
+      if (Number.isFinite(n) && n >= 0) {
+        mutateTrigger(key, (d) => {
+          d.autoReturnMs = clampInt(n, 0, 600000);
+        });
+      }
+    });
+
+    const cooldownInput = el("input", {
+      className: "input input--mono",
+      attrs: {
+        type: "number",
+        min: "0",
+        max: "60000",
+        step: "250",
+        value: cfg.cooldownMs !== undefined ? String(cfg.cooldownMs) : "",
+        placeholder: ctx.tr("app.inherit"),
+      },
+    });
+    cooldownInput.addEventListener("input", () => {
+      const raw = cooldownInput.value.trim();
+      if (raw === "") {
+        mutateTrigger(key, (d) => {
+          delete d.cooldownMs;
+        });
+        return;
+      }
+      const n = Number(raw);
+      if (Number.isFinite(n) && n >= 0) {
+        mutateTrigger(key, (d) => {
+          d.cooldownMs = clampInt(n, 0, 60000);
+        });
+      }
+    });
+
+    const tray = el(
+      "div",
+      { className: "trigger-tray" },
+      el("p", {
+        className: "trigger-tray__desc",
+        text: ctx.tr(`trigger.${key}.desc` as I18nKey),
+      }),
+      el(
+        "div",
+        { className: "trigger-tray__grid" },
+        el(
+          "label",
+          { className: "field" },
+          el("span", { className: "field__label", text: ctx.tr("reactions.animation") }),
+          animSelect,
+        ),
+        el(
+          "div",
+          { className: "field" },
+          el("span", { className: "field__label", text: ctx.tr("reactions.accentColor") }),
+          el("div", { className: "seed-row" }, colorPicker, colorHex),
+        ),
+        el(
+          "label",
+          { className: "field" },
+          el("span", { className: "field__label" }, el("span", { text: ctx.tr("reactions.intensity") }), intensityVal),
+          intensityRange,
+        ),
+        el(
+          "label",
+          { className: "field" },
+          el("span", { className: "field__label", text: ctx.tr("reactions.durationMs") }),
+          durationInput,
+        ),
+        el(
+          "label",
+          { className: "field" },
+          el("span", { className: "field__label", text: ctx.tr("reactions.autoReturnMs") }),
+          autoReturnInput,
+        ),
+        el(
+          "label",
+          { className: "field" },
+          el("span", { className: "field__label", text: ctx.tr("reactions.cooldownMs") }),
+          cooldownInput,
+        ),
+      ),
+      customFragWrap,
+    );
+
+    trayWrap.appendChild(el("div", { className: "tray-collapse__inner" }, tray));
+    item.append(row, trayWrap);
+    return item;
+  }
+
+  function renderGroup(titleKey: I18nKey, keys: readonly TriggerKey[]): HTMLElement | null {
+    const visibleKeys =
+      triggerFilter === "enabled"
+        ? keys.filter((k) => (recipe.triggers[k] ?? defaultTriggerConfig(k, recipe)).enabled)
+        : keys;
+
+    if (visibleKeys.length === 0) return null;
+
+    const list = el("div");
+    for (const k of visibleKeys) {
+      list.appendChild(buildTimelineItem(k));
+    }
+
+    return el(
+      "section",
+      { className: "trigger-group" },
+      el(
+        "div",
+        { className: "trigger-group__head" },
+        el("h3", { className: "trigger-group__title", text: ctx.tr(titleKey) }),
+        el("span", { className: "trigger-group__count tabular", text: String(visibleKeys.length) }),
+      ),
+      list,
+    );
+  }
+
+  const g1 = renderGroup("reactions.group.lifecycle", LIFECYCLE_TRIGGERS);
+  const g2 = renderGroup("reactions.group.tools", TOOL_AND_SESSION_TRIGGERS);
+  const g3 = renderGroup("reactions.group.crossSession", CROSS_SESSION_TRIGGERS);
+
+  if (!g1 && !g2 && !g3) {
+    root.appendChild(
+      el("div", { className: "empty-state", text: ctx.tr("reactions.emptyEnabled") }),
+    );
+  } else {
+    if (g1) root.appendChild(g1);
+    if (g2) root.appendChild(g2);
+    if (g3) root.appendChild(g3);
+  }
+}

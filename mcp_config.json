@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "agy-theme-studio": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/dist/server.mjs", "--data-dir=${PLUGIN_DATA}"]
+    }
+  }
+}
