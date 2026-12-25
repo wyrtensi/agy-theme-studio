@@ -2153,6 +2153,39 @@ export class LiveThemeWatcher {
           }
         }
       }
+    } else if (
+      rawRuntimePulse &&
+      !suppressedByPause &&
+      !this.manualPulse &&
+      !eligibleModes.some((m) =>
+        this.renderedPulseNonces[m].has(rawRuntimePulse.nonce),
+      )
+    ) {
+      const trig = rawRuntimePulse.trigger;
+      const isCrossSession =
+        trig === "otherSessionDone" ||
+        trig === "otherSessionError" ||
+        trig === "otherSessionSignal";
+      const isDefaultEnabled = isCrossSession || trig === "agentCustom";
+      const enabledCfg = isDefaultEnabled
+        ? eligibleRecipes
+            .map((r) => r.triggers[trig])
+            .find((c) => c !== undefined && c.enabled !== false) ??
+          (eligibleRecipes.some((r) => r.triggers[trig]?.enabled !== false)
+            ? undefined
+            : null)
+        : this.findEnabledTriggerConfig(eligibleRecipes, trig) ?? null;
+
+      if (enabledCfg !== null) {
+        if (!this.canFireTrigger(trig, enabledCfg, settings, nowMs)) {
+          this.recordRenderedPulse("dark", rawRuntimePulse.nonce);
+          this.recordRenderedPulse("light", rawRuntimePulse.nonce);
+          effectiveRuntimePulse = null;
+        } else {
+          this.recordTriggerFired(trig, nowMs);
+          this.activeDerivedPulse = null;
+        }
+      }
     }
 
     const hasFreshMessagePulse =

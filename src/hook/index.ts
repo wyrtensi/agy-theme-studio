@@ -82,6 +82,7 @@ const MESSAGE_PULSE_DURATION_MS = 2800;
 const TOOL_PULSE_DURATION_MS = 2200;
 const MAX_STORED_CONVERSATIONS = 50;
 const STDIN_TIMEOUT_MS = 2000;
+const MAX_STDIN_BYTES = 512 * 1024;
 
 const COMMAND_TOOLS = new Set([
   "run_command",
@@ -1147,6 +1148,7 @@ function readStdinSafe(timeoutMs: number): Promise<string> {
   return new Promise((resolve) => {
     let settled = false;
     const chunks: Buffer[] = [];
+    let totalBytes = 0;
 
     const finish = (value: string): void => {
       if (settled) {
@@ -1166,7 +1168,20 @@ function readStdinSafe(timeoutMs: number): Promise<string> {
     };
 
     const onData = (chunk: Buffer | string): void => {
-      chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+      const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+      const remaining = MAX_STDIN_BYTES - totalBytes;
+      if (remaining <= 0) {
+        finish("");
+        return;
+      }
+      if (buf.byteLength > remaining) {
+        chunks.push(buf.subarray(0, remaining));
+        totalBytes += remaining;
+        finish("");
+        return;
+      }
+      chunks.push(buf);
+      totalBytes += buf.byteLength;
     };
     const onEnd = (): void => {
       finish(Buffer.concat(chunks).toString("utf8"));

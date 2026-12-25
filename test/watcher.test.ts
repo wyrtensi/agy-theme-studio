@@ -2060,4 +2060,148 @@ describe("LiveThemeWatcher", () => {
     await watcher.reconcileNow();
     watcher.stop();
   });
+
+  it("shares cooldown between hook runtime pulses and passive transcript polling to prevent double-firing", async () => {
+    const dataDir = makeTempDir("ts-watch-dedup-hook-data-");
+    const pluginRoot = makeTempDir("ts-watch-dedup-hook-root-");
+    const agyRoot = makeTempDir("ts-watch-dedup-hook-agy-");
+    let clock = 4_000_000;
+
+    const store = new PluginStore(dataDir);
+    store.updateSettings({
+      activeHostMode: "dark",
+      passiveTranscriptTriggers: true,
+      cooldownMs: 3000,
+      minSwapGapMs: 0,
+    });
+
+    const deepIndigo = store.getTheme("deep-indigo")!;
+    deepIndigo.triggers["toolCall:git"] = {
+      enabled: true,
+      animation: "cometTrace",
+      intensity: 0.4,
+      durationMs: 2200,
+      cooldownMs: 3000,
+    };
+    store.saveTheme(deepIndigo);
+
+    const convId = "dedup-hook-chat";
+    writeAnnotation(agyRoot, convId, "Dedup Hook Chat", clock);
+    const logsDir = path.join(agyRoot, "brain", convId, ".system_generated", "logs");
+    mkdirSync(logsDir, { recursive: true });
+    const transcriptPath = path.join(logsDir, "transcript.jsonl");
+    writeFileSync(transcriptPath, "", "utf8");
+
+    const contextResolver = new ContextResolver({ antigravityRoot: agyRoot });
+    const materializer = new ThemeMaterializer(store, pluginRoot, {
+      minSwapGapMs: 0,
+      now: () => clock,
+    });
+    const watcher = new LiveThemeWatcher({
+      store,
+      contextResolver,
+      materializer,
+      antigravityRoot: agyRoot,
+      now: () => clock,
+    });
+
+    await watcher.reconcileNow();
+    await watcher.pollPassiveTranscript(); // prime EOF
+
+    // 1. PreToolUse hook writes toolCall:git pulse to runtime.json -> fires once
+    clock += 1000;
+    store.saveRuntime({
+      schemaVersion: 1,
+      updatedAt: clock,
+      lastActiveConversationId: convId,
+      conversations: {
+        [convId]: {
+          conversationId: convId,
+          workspacePaths: [],
+          baseStatus: "working",
+          statusChangedAt: clock,
+          lastEventAt: clock,
+          pulse: {
+            nonce: "hook-git-1",
+            trigger: "toolCall:git",
+            animation: "cometTrace",
+            durationMs: 2200,
+            createdAt: clock,
+            expiresAt: clock + 2200,
+          },
+        },
+      },
+    });
+    const hookSnap = await watcher.reconcileNow();
+    assert.equal(hookSnap.slots.dark.pulseNonce, "hook-git-1");
+
+    // 2. 60ms later, transcript.jsonl flushes the same git command -> MUST NOT double-fire
+    clock += 60;
+    appendFileSync(
+      transcriptPath,
+      `${JSON.stringify({
+        type: "PLANNER_RESPONSE",
+        tool_calls: [{ name: "run_command", args: { CommandLine: "git status" } }],
+      })}\n`,
+      "utf8",
+    );
+    const passiveDup = await watcher.pollPassiveTranscript();
+    assert.equal(passiveDup, null);
+
+    // 3. Rapid second hook pulse inside 3000ms cooldown is suppressed and does not replay later
+    clock += 500;
+    store.saveRuntime({
+      schemaVersion: 1,
+      updatedAt: clock,
+      lastActiveConversationId: convId,
+      conversations: {
+        [convId]: {
+          conversationId: convId,
+          workspacePaths: [],
+          baseStatus: "working",
+          statusChangedAt: clock - 560,
+          lastEventAt: clock,
+          pulse: {
+            nonce: "hook-git-2-suppressed",
+            trigger: "toolCall:git",
+            animation: "cometTrace",
+            durationMs: 2200,
+            createdAt: clock,
+            expiresAt: clock + 2200,
+          },
+        },
+      },
+    });
+    const suppressedSnap = await watcher.reconcileNow();
+    assert.equal(suppressedSnap.slots.dark.pulseNonce, null);
+
+    // 4. After 3000ms cooldown elapses, a fresh hook pulse fires cleanly
+    clock += 3000;
+    store.saveRuntime({
+      schemaVersion: 1,
+      updatedAt: clock,
+      lastActiveConversationId: convId,
+      conversations: {
+        [convId]: {
+          conversationId: convId,
+          workspacePaths: [],
+          baseStatus: "working",
+          statusChangedAt: clock - 3560,
+          lastEventAt: clock,
+          pulse: {
+            nonce: "hook-git-3-allowed",
+            trigger: "toolCall:git",
+            animation: "cometTrace",
+            durationMs: 2200,
+            createdAt: clock,
+            expiresAt: clock + 2200,
+          },
+        },
+      },
+    });
+    const allowedSnap = await watcher.reconcileNow();
+    assert.equal(allowedSnap.slots.dark.pulseNonce, "hook-git-3-allowed");
+
+    watcher.stop();
+  });
 });

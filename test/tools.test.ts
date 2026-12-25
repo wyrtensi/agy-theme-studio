@@ -389,6 +389,17 @@ describe("MCP tools contract & visibility", () => {
       "auroraCurtain",
       "sonarPing",
       "petalDrift",
+      "edgeBeacon",
+      "cornerFlare",
+      "horizonShimmer",
+      "starlightDrift",
+      "chromaticWave",
+      "liquidCausticEdge",
+      "cometTrace",
+      "rippleRings",
+      "silkVeil",
+      "latticePulse",
+      "prismSpark",
     ] as const;
 
     for (const preset of opticalPresets) {

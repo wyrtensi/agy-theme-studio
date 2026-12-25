@@ -206,4 +206,48 @@ describe("effects engine: 24 pure-vector animations, 11 placement zones, 30 trig
     assert.match(shifted, /^#[0-9a-f]{6}$/);
     assert.notEqual(shifted, "#6c8cff");
   });
+
+  it("flips cometTrace cleanly into topEdge band and handles unknown runtime placements safely", () => {
+    const recipe = structuredClone(getBuiltInPreset("deep-indigo")!);
+    const cometTop: EffectPulse = {
+      nonce: "comet-top-1",
+      trigger: "toolCall:git",
+      color: "#6c8cff",
+      animation: "cometTrace",
+      placement: "topEdge",
+      intensity: 0.42,
+      durationMs: 2400,
+      createdAt: 1000,
+      expiresAt: 3400,
+    };
+
+    const parts = renderStatusEffect({
+      baseStatus: "idle",
+      pulse: cometTop,
+      recipe,
+      surface: "chatColumn",
+    });
+    assert.ok(parts.body.includes('data-effect-animation="cometTrace"'));
+    assert.ok(parts.body.includes('data-effect-placement="topEdge"'));
+    assert.ok(
+      parts.body.includes('transform="translate(0 1000) scale(1 -1)"'),
+      "topEdge must flip lower-half cometTrace vertically into the visible top band",
+    );
+
+    const compiled = compileEffectOverlaySvg(recipe, {
+      baseStatus: "idle",
+      pulse: cometTop,
+    });
+    assert.equal(validateSvgXml(compiled).ok, true);
+
+    // Unvalidated runtime placement falls back cleanly without corrupt SVG
+    const unknownPl = compileEffectOverlaySvg(recipe, {
+      baseStatus: "idle",
+      pulse: {
+        ...cometTop,
+        placement: "unknownZone" as unknown as EffectPulse["placement"],
+      },
+    });
+    assert.equal(validateSvgXml(unknownPl).ok, true);
+  });
 });
