@@ -200,16 +200,16 @@ test("i18n covers all 16 layers, 15 shader kinds, 19 animations, 21 triggers, an
     assert.ok(DICTIONARIES.ru[key], `Missing RU key "${key}"`);
   }
 
-  // All 19 animation kinds
-  assert.equal(ANIMATION_KINDS.length, 19);
+  // All 24 animation kinds
+  assert.equal(ANIMATION_KINDS.length, 24);
   for (const anim of ANIMATION_KINDS) {
     const key = `anim.${anim}` as I18nKey;
     assert.ok(DICTIONARIES.en[key], `Missing EN key "${key}"`);
     assert.ok(DICTIONARIES.ru[key], `Missing RU key "${key}"`);
   }
 
-  // All 21 triggers + descriptions
-  assert.equal(TRIGGER_KEYS.length, 21);
+  // All 30 triggers + descriptions
+  assert.equal(TRIGGER_KEYS.length, 30);
   for (const trigger of TRIGGER_KEYS) {
     const nameKey = `trigger.${trigger}` as I18nKey;
     const descKey = `trigger.${trigger}.desc` as I18nKey;

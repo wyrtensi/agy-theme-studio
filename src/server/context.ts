@@ -8,7 +8,10 @@ import {
   normalizeWorkspacePath,
   resolveAntigravityRoot,
 } from "../shared/paths.ts";
-import type { RuntimeStore } from "../shared/types.ts";
+import type {
+  RuntimeConversationState,
+  RuntimeStore,
+} from "../shared/types.ts";
 
 export type ActiveContextSource = "annotations" | "runtime";
 
@@ -19,6 +22,10 @@ export interface ActiveContext {
   workspacePath: string | null;
   lastUserViewMs: number | null;
   source: ActiveContextSource;
+  status?: string | null;
+  modelName?: string | null;
+  childCount?: number;
+  isRunning?: boolean;
 }
 
 export interface ConversationSummary {
@@ -27,6 +34,10 @@ export interface ConversationSummary {
   lastUserViewMs: number | null;
   sessionRootId: string | null;
   workspacePath: string | null;
+  status?: string | null;
+  modelName?: string | null;
+  childCount?: number;
+  isRunning?: boolean;
 }
 
 interface SqliteStatementLike {
@@ -66,11 +77,37 @@ interface AnnotationCacheEntry {
   lastUserViewMs: number | null;
 }
 
+interface SqliteConversationMeta {
+  conversationId: string;
+  title: string | null;
+  status: string | null;
+  parentConversationId: string | null;
+  nestingDepth: number;
+  agentName: string | null;
+  modelName: string | null;
+  workspacePath: string | null;
+  lastUserInputMs: number | null;
+  lastModifiedMs: number | null;
+}
+
+interface SqliteConversationIndex {
+  summaries: Map<string, SqliteConversationMeta>;
+  parentMap: Map<string, string>;
+  childCounts: Map<string, number>;
+}
+
+interface SqliteIndexCacheEntry {
+  sig: string;
+  index: SqliteConversationIndex;
+}
+
 const WORKSPACE_MARKERS = [".git", "package.json", "AGENTS.md"] as const;
 const MAX_WORKSPACE_WALK_LEVELS = 6;
 const MAX_PARENT_CHAIN_DEPTH = 16;
 const MAX_TRANSCRIPT_SCAN_BYTES = 512 * 1024;
 const MAX_JSON_WALK_NODES = 4000;
+const ANNOTATION_TIE_WINDOW_MS = 2000;
+const MAX_DATE_MS = 8_640_000_000_000_000;
 const NODE_SQLITE_SPECIFIER = "node:sqlite";
 
 const EXPLICIT_WORKSPACE_KEYS = new Set([
@@ -116,6 +153,160 @@ function compareIds(left: string, right: string): number {
 
 function isSafeSqlIdent(name: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+}
+
+/**
+ * Safely parses a `file:///` URI (including percent-encoded Windows drive
+ * letters such as `file:///d%3A/projects/workspace`) or plain filesystem path
+ * into a normalized workspace path.
+ */
+export function parseWorkspaceUri(raw: string): string | null {
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (/^file:/i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      let decodedPathname = parsed.pathname;
+      try {
+        decodedPathname = decodeURIComponent(parsed.pathname);
+      } catch {
+        // Keep raw pathname if percent-encoding is malformed.
+      }
+
+      if (
+        parsed.hostname &&
+        parsed.hostname.toLowerCase() !== "localhost"
+      ) {
+        const unc = `//${parsed.hostname}${decodedPathname}`;
+        return normalizeWorkspacePath(unc) || null;
+      }
+
+      const stripped = /^\/[a-zA-Z]:(?:\/|$)/.test(decodedPathname)
+        ? decodedPathname.slice(1)
+        : decodedPathname;
+      return normalizeWorkspacePath(stripped) || null;
+    } catch {
+      const withoutScheme = trimmed.replace(/^file:\/+/i, "");
+      let decoded = withoutScheme;
+      try {
+        decoded = decodeURIComponent(withoutScheme);
+      } catch {
+        // Keep undecoded fallback.
+      }
+      const candidate = /^[a-zA-Z]:/.test(decoded) ? decoded : `/${decoded}`;
+      return normalizeWorkspacePath(candidate) || null;
+    }
+  }
+
+  return normalizeWorkspacePath(trimmed) || null;
+}
+
+/**
+ * Extracts the first valid normalized workspace path from SQLite `workspace_uris`
+ * column values (JSON array string, string array, or single/delimited URI string).
+ */
+export function parseWorkspaceUrisField(raw: unknown): string | null {
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === "string") {
+        const parsed = parseWorkspaceUri(item);
+        if (parsed) return parsed;
+      }
+    }
+    return null;
+  }
+
+  if (typeof raw !== "string") {
+    return null;
+  }
+
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (trimmed.startsWith("[")) {
+    try {
+      const arr: unknown = JSON.parse(trimmed);
+      if (Array.isArray(arr)) {
+        for (const item of arr) {
+          if (typeof item === "string") {
+            const parsed = parseWorkspaceUri(item);
+            if (parsed) return parsed;
+          }
+        }
+        return null;
+      }
+    } catch {
+      // Fall through to plain-string parsing.
+    }
+  }
+
+  const parts = trimmed.split(/[\r\n,]+/);
+  for (const part of parts) {
+    const cleaned = part.trim().replace(/^["']|["']$/g, "");
+    if (!cleaned) continue;
+    const parsed = parseWorkspaceUri(cleaned);
+    if (parsed) return parsed;
+  }
+
+  return null;
+}
+
+function parseFlexibleTimestampMs(raw: unknown): number | null {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  if (typeof raw === "bigint") {
+    const num = Number(raw);
+    return parseFlexibleTimestampMs(num);
+  }
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0) {
+      return null;
+    }
+    const ms =
+      raw >= 1e9 && raw < 1e11 ? Math.floor(raw * 1000) : Math.floor(raw);
+    return ms <= MAX_DATE_MS ? ms : null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+      return parseFlexibleTimestampMs(Number(trimmed));
+    }
+    const parsedIso = Date.parse(trimmed);
+    if (Number.isFinite(parsedIso) && parsedIso >= 0 && parsedIso <= MAX_DATE_MS) {
+      return parsedIso;
+    }
+  }
+  return null;
+}
+
+function isRunningStatus(
+  status: string | null | undefined,
+  runtimeConv?: RuntimeConversationState,
+): boolean {
+  if (runtimeConv?.baseStatus === "working") {
+    return true;
+  }
+  if (typeof status === "string") {
+    const upper = status.trim().toUpperCase();
+    if (
+      upper === "CASCADE_RUN_STATUS_RUNNING" ||
+      upper === "RUNNING" ||
+      upper === "IN_PROGRESS"
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 async function defaultLoadSqlite(): Promise<SqliteModuleLike | null> {
@@ -205,6 +396,7 @@ export class ContextResolver {
   private readonly loadSqliteFn: () => Promise<SqliteModuleLike | null>;
   private readonly annotationCache = new Map<string, AnnotationCacheEntry>();
   private sqliteModulePromise: Promise<SqliteModuleLike | null> | null = null;
+  private sqliteIndexCache: SqliteIndexCacheEntry | null = null;
 
   constructor(options?: ContextResolverOptions) {
     this.antigravityRoot = path.resolve(
@@ -215,32 +407,177 @@ export class ContextResolver {
   }
 
   /**
-   * Discovers the currently active user-viewed conversation by scanning
-   * `annotations/*.pbtxt` for the newest `last_user_view_time`.
-   * Never throws when `annotations/`, `node:sqlite`, or `transcript.jsonl` is absent.
+   * Walks up parent links to determine the root session conversation ID.
+   * Checks `runtime.conversations[id].parentConversationId`, read-only
+   * `conversation_summaries.db` (`conversation_summaries` & `conversation_parents`),
+   * and falls back to `brain/<parent>/.system_generated/subagents/<child>.json`.
+   */
+  async resolveSessionRootId(
+    conversationId: string,
+    runtime?: RuntimeStore,
+    preloadedIndex?: SqliteConversationIndex | null,
+  ): Promise<string> {
+    const sqliteIndex =
+      preloadedIndex !== undefined
+        ? preloadedIndex
+        : await this.loadSqliteIndex();
+
+    const sqliteRoot = this.resolveRootFromMaps(
+      conversationId,
+      sqliteIndex,
+      runtime,
+    );
+    if (sqliteRoot !== conversationId) {
+      return sqliteRoot;
+    }
+
+    const manifestRoot = await this.resolveSessionRootFromSubagentManifests(
+      conversationId,
+    );
+    return manifestRoot ?? sqliteRoot;
+  }
+
+  private resolveRootFromMaps(
+    conversationId: string,
+    sqliteIndex: SqliteConversationIndex | null,
+    runtime?: RuntimeStore,
+  ): string {
+    let current = conversationId;
+    const visited = new Set<string>([current]);
+
+    for (let depth = 0; depth < MAX_PARENT_CHAIN_DEPTH; depth += 1) {
+      const parentFromSqlite = sqliteIndex?.parentMap.get(current);
+      const parentFromRuntime = runtime?.conversations?.[current]?.parentConversationId;
+      const nextParent =
+        parentFromSqlite && isSafeId(parentFromSqlite)
+          ? parentFromSqlite
+          : parentFromRuntime && isSafeId(parentFromRuntime)
+            ? parentFromRuntime
+            : null;
+
+      if (!nextParent || visited.has(nextParent)) {
+        break;
+      }
+      current = nextParent;
+      visited.add(current);
+    }
+
+    return current;
+  }
+
+  private isKnownSubagent(
+    conversationId: string,
+    sqliteIndex: SqliteConversationIndex | null,
+    runtime?: RuntimeStore,
+  ): boolean {
+    if (sqliteIndex) {
+      const meta = sqliteIndex.summaries.get(conversationId);
+      if (meta) {
+        if (meta.parentConversationId && meta.parentConversationId.length > 0) {
+          return true;
+        }
+        if (meta.nestingDepth > 0) {
+          return true;
+        }
+      }
+      if (sqliteIndex.parentMap.has(conversationId)) {
+        return true;
+      }
+    }
+
+    const rtConv = runtime?.conversations?.[conversationId];
+    if (rtConv) {
+      if (rtConv.isSubagent === true) {
+        return true;
+      }
+      if (
+        typeof rtConv.parentConversationId === "string" &&
+        rtConv.parentConversationId.trim().length > 0
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Discovers the currently active top-level user-viewed conversation by
+   * combining `annotations/*.pbtxt`, `conversation_summaries.db`, and `runtime.json`.
+   * Never selects a subagent (`parent_conversation_id !== ""` or `nesting_depth > 0`)
+   * as the active top-level conversation.
    */
   async discoverActiveConversation(
     runtime: RuntimeStore,
     opts?: { allowRuntimeFallback?: boolean },
   ): Promise<ActiveContext | null> {
     try {
-      const scanned = await this.scanAnnotations();
-      const top = scanned[0];
+      const [scanned, sqliteIndex] = await Promise.all([
+        this.scanAnnotations(),
+        this.loadSqliteIndex(),
+      ]);
 
-      if (top) {
-        const [sessionRootId, workspacePath] = await Promise.all([
-          this.resolveSessionRootId(top.conversationId),
-          this.resolveWorkspacePath(top.conversationId, runtime),
-        ]);
+      const topLevelScanned: ScannedAnnotation[] = [];
+      const subagentScanned: ScannedAnnotation[] = [];
 
-        return {
-          conversationId: top.conversationId,
-          title: top.title,
-          sessionRootId,
-          workspacePath,
-          lastUserViewMs: top.lastUserViewMs,
-          source: "annotations",
-        };
+      for (const entry of scanned) {
+        if (this.isKnownSubagent(entry.conversationId, sqliteIndex, runtime)) {
+          subagentScanned.push(entry);
+        } else {
+          topLevelScanned.push(entry);
+        }
+      }
+
+      // When SQLite is absent, also guard against subagent annotations that only
+      // appear in `brain/<parent>/.system_generated/subagents/<child>.json`.
+      if (topLevelScanned.length > 0) {
+        const top = await this.pickBestActiveCandidate(
+          topLevelScanned,
+          sqliteIndex,
+          runtime,
+        );
+
+        const resolvedRoot = await this.resolveSessionRootId(
+          top.conversationId,
+          runtime,
+          sqliteIndex,
+        );
+        // Never select a manifest-only subagent as the active top-level conversation.
+        const effectiveId =
+          resolvedRoot && resolvedRoot !== top.conversationId
+            ? resolvedRoot
+            : top.conversationId;
+
+        return await this.buildActiveContext(
+          effectiveId,
+          effectiveId === top.conversationId ? top.title : null,
+          effectiveId === top.conversationId ? top.lastUserViewMs : top.lastUserViewMs,
+          top.source,
+          runtime,
+          sqliteIndex,
+          resolvedRoot || effectiveId,
+        );
+      }
+
+      // Only subagent annotations existed -> promote the newest subagent to its root session.
+      if (subagentScanned.length > 0) {
+        const newestSub = subagentScanned[0]!;
+        const rootId = await this.resolveSessionRootId(
+          newestSub.conversationId,
+          runtime,
+          sqliteIndex,
+        );
+        const effectiveId = rootId || newestSub.conversationId;
+        const meta = sqliteIndex?.summaries.get(effectiveId);
+        return await this.buildActiveContext(
+          effectiveId,
+          meta?.title ?? newestSub.title,
+          newestSub.lastUserViewMs,
+          "annotations",
+          runtime,
+          sqliteIndex,
+          effectiveId,
+        );
       }
 
       if (opts?.allowRuntimeFallback) {
@@ -248,18 +585,25 @@ export class ContextResolver {
         if (fallbackId && isSafeId(fallbackId)) {
           const conv = runtime.conversations?.[fallbackId];
           if (conv) {
-            const [sessionRootId, workspacePath] = await Promise.all([
-              this.resolveSessionRootId(fallbackId),
-              this.resolveWorkspacePath(fallbackId, runtime),
-            ]);
-            return {
-              conversationId: fallbackId,
-              title: null,
-              sessionRootId,
-              workspacePath,
-              lastUserViewMs: null,
-              source: "runtime",
-            };
+            const rootId = await this.resolveSessionRootId(
+              fallbackId,
+              runtime,
+              sqliteIndex,
+            );
+            const effectiveId =
+              this.isKnownSubagent(fallbackId, sqliteIndex, runtime) &&
+              rootId !== fallbackId
+                ? rootId
+                : fallbackId;
+            return await this.buildActiveContext(
+              effectiveId,
+              null,
+              null,
+              "runtime",
+              runtime,
+              sqliteIndex,
+              rootId || effectiveId,
+            );
           }
         }
       }
@@ -270,8 +614,183 @@ export class ContextResolver {
     }
   }
 
+  private async pickBestActiveCandidate(
+    topLevelScanned: readonly ScannedAnnotation[],
+    sqliteIndex: SqliteConversationIndex | null,
+    runtime: RuntimeStore,
+  ): Promise<{
+    conversationId: string;
+    title: string | null;
+    lastUserViewMs: number | null;
+    source: ActiveContextSource;
+  }> {
+    const first = topLevelScanned[0]!;
+    const topViewMs = first.lastUserViewMs;
+
+    type Candidate = {
+      conversationId: string;
+      title: string | null;
+      lastUserViewMs: number | null;
+      mtimeMs: number;
+      source: ActiveContextSource;
+    };
+
+    const candidateMap = new Map<string, Candidate>();
+    for (const entry of topLevelScanned) {
+      if (topViewMs === null) {
+        candidateMap.set(entry.conversationId, { ...entry, source: "annotations" });
+      } else if (
+        entry.lastUserViewMs !== null &&
+        topViewMs - entry.lastUserViewMs <= ANNOTATION_TIE_WINDOW_MS
+      ) {
+        candidateMap.set(entry.conversationId, { ...entry, source: "annotations" });
+      } else {
+        break;
+      }
+    }
+
+    const scannedById = new Map<string, ScannedAnnotation>();
+    for (const entry of topLevelScanned) {
+      scannedById.set(entry.conversationId, entry);
+    }
+
+    // Fresh non-subagent runtime override: when `runtime.lastActiveConversationId`
+    // is a confirmed non-subagent (annotated or top-level in SQLite) with
+    // `lastEventAt > topAnnotation.lastUserViewMs` and is actively running / just
+    // received user input, include it so unflushed annotation timestamps don't stall focus.
+    const rtActiveId = runtime?.lastActiveConversationId;
+    if (rtActiveId && isSafeId(rtActiveId)) {
+      const rtConv = runtime.conversations?.[rtActiveId];
+      const isSub = this.isKnownSubagent(rtActiveId, sqliteIndex, runtime);
+      const isConfirmedTopLevel =
+        !isSub &&
+        (scannedById.has(rtActiveId) ||
+          (sqliteIndex !== null && sqliteIndex.summaries.has(rtActiveId)));
+
+      if (rtConv && isConfirmedTopLevel) {
+        const rtMeta = sqliteIndex?.summaries.get(rtActiveId);
+        const rtIsActive =
+          isRunningStatus(rtMeta?.status, rtConv) ||
+          (rtConv.lastMessagePulseAt !== undefined &&
+            (topViewMs === null || rtConv.lastMessagePulseAt > topViewMs));
+
+        const topRtConv = runtime.conversations?.[first.conversationId];
+        const topMeta = sqliteIndex?.summaries.get(first.conversationId);
+        const topIsRunning = isRunningStatus(topMeta?.status, topRtConv);
+
+        const rtFresherThanTop =
+          topViewMs === null || rtConv.lastEventAt > topViewMs;
+        const rtUserMsgFresher =
+          rtConv.lastMessagePulseAt !== undefined &&
+          (topViewMs === null || rtConv.lastMessagePulseAt > topViewMs);
+
+        if (
+          rtFresherThanTop &&
+          rtIsActive &&
+          (!topIsRunning || rtUserMsgFresher || candidateMap.has(rtActiveId))
+        ) {
+          const ann = scannedById.get(rtActiveId);
+          candidateMap.set(rtActiveId, {
+            conversationId: rtActiveId,
+            title: ann?.title ?? rtMeta?.title ?? null,
+            lastUserViewMs: ann?.lastUserViewMs ?? null,
+            mtimeMs: ann?.mtimeMs ?? rtConv.lastEventAt,
+            source: ann ? "annotations" : "runtime",
+          });
+        }
+      }
+    }
+
+    const candidates = Array.from(candidateMap.values());
+    if (candidates.length === 1) {
+      return candidates[0]!;
+    }
+
+    candidates.sort((left, right) => {
+      const lRt = runtime?.conversations?.[left.conversationId];
+      const rRt = runtime?.conversations?.[right.conversationId];
+      const lMeta = sqliteIndex?.summaries.get(left.conversationId);
+      const rMeta = sqliteIndex?.summaries.get(right.conversationId);
+
+      const lActivity = Math.max(
+        lRt?.lastEventAt ?? 0,
+        lMeta?.lastUserInputMs ?? 0,
+      );
+      const rActivity = Math.max(
+        rRt?.lastEventAt ?? 0,
+        rMeta?.lastUserInputMs ?? 0,
+      );
+      if (lActivity !== rActivity) {
+        return rActivity - lActivity;
+      }
+
+      const lRunning = isRunningStatus(lMeta?.status, lRt) ? 1 : 0;
+      const rRunning = isRunningStatus(rMeta?.status, rRt) ? 1 : 0;
+      if (lRunning !== rRunning) {
+        return rRunning - lRunning;
+      }
+
+      const lMod = lMeta?.lastModifiedMs ?? 0;
+      const rMod = rMeta?.lastModifiedMs ?? 0;
+      if (lMod !== rMod) {
+        return rMod - lMod;
+      }
+
+      const lView = left.lastUserViewMs ?? -1;
+      const rView = right.lastUserViewMs ?? -1;
+      if (lView !== rView) {
+        return rView - lView;
+      }
+
+      if (left.mtimeMs !== right.mtimeMs) {
+        return right.mtimeMs - left.mtimeMs;
+      }
+
+      return compareIds(left.conversationId, right.conversationId);
+    });
+
+    return candidates[0]!;
+  }
+
+  private async buildActiveContext(
+    conversationId: string,
+    annotationTitle: string | null,
+    lastUserViewMs: number | null,
+    source: ActiveContextSource,
+    runtime: RuntimeStore,
+    sqliteIndex: SqliteConversationIndex | null,
+    resolvedSessionRootId: string,
+  ): Promise<ActiveContext> {
+    const meta = sqliteIndex?.summaries.get(conversationId);
+    const rtConv = runtime?.conversations?.[conversationId];
+    const workspacePath = await this.resolveWorkspacePath(
+      conversationId,
+      runtime,
+      sqliteIndex,
+    );
+    const title = annotationTitle ?? meta?.title ?? null;
+    const status = meta?.status ?? rtConv?.baseStatus ?? null;
+    const modelName = rtConv?.modelName ?? meta?.modelName ?? null;
+    const childCount = sqliteIndex?.childCounts.get(conversationId) ?? 0;
+    const isRunning = isRunningStatus(meta?.status, rtConv);
+
+    return {
+      conversationId,
+      title,
+      sessionRootId: resolvedSessionRootId,
+      workspacePath,
+      lastUserViewMs,
+      source,
+      status,
+      modelName,
+      childCount,
+      isRunning,
+    };
+  }
+
   /**
-   * Lists recently viewed annotated conversations sorted newest-first.
+   * Lists recently viewed annotated top-level conversations sorted newest-first,
+   * enriched with SQLite status/model/childCount/workspace metadata.
    */
   async listRecentConversations(
     limit = 20,
@@ -282,21 +801,34 @@ export class ContextResolver {
     }
 
     try {
-      const scanned = await this.scanAnnotations();
-      const slice = scanned.slice(0, Math.floor(limit));
+      const [scanned, sqliteIndex] = await Promise.all([
+        this.scanAnnotations(),
+        this.loadSqliteIndex(),
+      ]);
+
+      const topLevel = scanned.filter(
+        (entry) => !this.isKnownSubagent(entry.conversationId, sqliteIndex, runtime),
+      );
+      const slice = topLevel.slice(0, Math.floor(limit));
 
       return await Promise.all(
         slice.map(async (entry): Promise<ConversationSummary> => {
           const [sessionRootId, workspacePath] = await Promise.all([
-            this.resolveSessionRootId(entry.conversationId),
-            this.resolveWorkspacePath(entry.conversationId, runtime),
+            this.resolveSessionRootId(entry.conversationId, runtime, sqliteIndex),
+            this.resolveWorkspacePath(entry.conversationId, runtime, sqliteIndex),
           ]);
+          const meta = sqliteIndex?.summaries.get(entry.conversationId);
+          const rtConv = runtime?.conversations?.[entry.conversationId];
           return {
             conversationId: entry.conversationId,
-            title: entry.title,
+            title: entry.title ?? meta?.title ?? null,
             lastUserViewMs: entry.lastUserViewMs,
             sessionRootId,
             workspacePath,
+            status: meta?.status ?? rtConv?.baseStatus ?? null,
+            modelName: rtConv?.modelName ?? meta?.modelName ?? null,
+            childCount: sqliteIndex?.childCounts.get(entry.conversationId) ?? 0,
+            isRunning: isRunningStatus(meta?.status, rtConv),
           };
         }),
       );
@@ -413,28 +945,33 @@ export class ContextResolver {
     return this.sqliteModulePromise;
   }
 
-  /**
-   * Walks up parent links to determine the root session conversation ID.
-   * Uses read-only `node:sqlite` on `conversation_summaries.db` first,
-   * falling back to `brain/<parent>/.system_generated/subagents/<child>.json`.
-   */
-  private async resolveSessionRootId(conversationId: string): Promise<string> {
-    const sqliteRoot = await this.resolveSessionRootFromSqlite(conversationId);
-    if (sqliteRoot && sqliteRoot !== conversationId) {
-      return sqliteRoot;
-    }
-
-    const manifestRoot = await this.resolveSessionRootFromSubagentManifests(
-      conversationId,
-    );
-    return manifestRoot ?? sqliteRoot ?? conversationId;
-  }
-
-  private async resolveSessionRootFromSqlite(
-    conversationId: string,
-  ): Promise<string | null> {
+  private async loadSqliteIndex(): Promise<SqliteConversationIndex | null> {
     const dbPath = path.join(this.antigravityRoot, "conversation_summaries.db");
     if (!existsSync(dbPath)) {
+      this.sqliteIndexCache = null;
+      return null;
+    }
+
+    let sig = "";
+    try {
+      const dbSt = await stat(dbPath);
+      if (!dbSt.isFile()) {
+        this.sqliteIndexCache = null;
+        return null;
+      }
+      let walSig = "0:0";
+      try {
+        const walSt = await stat(`${dbPath}-wal`);
+        walSig = `${walSt.mtimeMs}:${walSt.size}`;
+      } catch {
+        // WAL file absent
+      }
+      sig = `${dbSt.mtimeMs}:${dbSt.size}|${walSig}`;
+      if (this.sqliteIndexCache && this.sqliteIndexCache.sig === sig) {
+        return this.sqliteIndexCache.index;
+      }
+    } catch {
+      this.sqliteIndexCache = null;
       return null;
     }
 
@@ -451,75 +988,207 @@ export class ContextResolver {
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
         .all();
 
-      let targetTable: string | null = null;
-      let idColumn: string | null = null;
+      const tableNames = tables
+        .map((row) => (typeof row.name === "string" ? row.name : ""))
+        .filter((name) => isSafeSqlIdent(name));
 
       const preferredTables = [
         "conversation_summaries",
         "conversations",
         "summaries",
       ];
-      const tableNames = tables
-        .map((row) => (typeof row.name === "string" ? row.name : ""))
-        .filter((name) => isSafeSqlIdent(name));
-
       const orderedTables = [
         ...preferredTables.filter((t) => tableNames.includes(t)),
-        ...tableNames.filter((t) => !preferredTables.includes(t)),
+        ...tableNames.filter(
+          (t) => !preferredTables.includes(t) && t !== "conversation_parents",
+        ),
       ];
 
+      let targetTable: string | null = null;
+      let idColumn: string | null = null;
+      let targetColSet = new Set<string>();
+
       for (const table of orderedTables) {
+        if (!isSafeSqlIdent(table)) continue;
         const cols = db.prepare(`PRAGMA table_info(${table})`).all();
         const colNames = cols
           .map((row) => (typeof row.name === "string" ? row.name : ""))
           .filter((name) => isSafeSqlIdent(name));
 
-        if (!colNames.includes("parent_conversation_id")) {
-          continue;
-        }
         const candidateIdCol = ["conversation_id", "id", "cascade_id"].find((c) =>
           colNames.includes(c),
         );
-        if (candidateIdCol) {
+        if (
+          candidateIdCol &&
+          (table === "conversation_summaries" ||
+            colNames.includes("parent_conversation_id") ||
+            colNames.includes("workspace_uris") ||
+            colNames.includes("last_user_input_time"))
+        ) {
           targetTable = table;
           idColumn = candidateIdCol;
+          targetColSet = new Set(colNames);
           break;
         }
       }
 
-      if (!targetTable || !idColumn) {
-        return null;
+      const summaries = new Map<string, SqliteConversationMeta>();
+      const parentMap = new Map<string, string>();
+
+      if (targetTable && idColumn && isSafeSqlIdent(targetTable) && isSafeSqlIdent(idColumn)) {
+        const optionalColumns = [
+          "title",
+          "status",
+          "parent_conversation_id",
+          "nesting_depth",
+          "agent_name",
+          "workspace_uris",
+          "last_user_input_time",
+          "last_modified_time",
+          "model_name",
+          "model",
+        ] as const;
+
+        const selectCols: string[] = [idColumn];
+        for (const col of optionalColumns) {
+          if (targetColSet.has(col) && isSafeSqlIdent(col) && !selectCols.includes(col)) {
+            selectCols.push(col);
+          }
+        }
+
+        const rows = db
+          .prepare(`SELECT ${selectCols.join(", ")} FROM ${targetTable}`)
+          .all();
+
+        for (const row of rows) {
+          const rawId = row[idColumn];
+          if (typeof rawId !== "string") continue;
+          const convId = rawId.trim();
+          if (!isSafeId(convId)) continue;
+
+          const rawParent = row.parent_conversation_id;
+          const parentId =
+            typeof rawParent === "string" &&
+            rawParent.trim().length > 0 &&
+            isSafeId(rawParent.trim())
+              ? rawParent.trim()
+              : null;
+
+          const rawDepth = row.nesting_depth;
+          const nestingDepth =
+            typeof rawDepth === "number" && Number.isFinite(rawDepth)
+              ? Math.max(0, Math.trunc(rawDepth))
+              : typeof rawDepth === "string" && /^\d+$/.test(rawDepth.trim())
+                ? Number.parseInt(rawDepth.trim(), 10)
+                : 0;
+
+          const title =
+            typeof row.title === "string" && row.title.trim().length > 0
+              ? row.title.trim()
+              : null;
+          const status =
+            typeof row.status === "string" && row.status.trim().length > 0
+              ? row.status.trim()
+              : null;
+          const agentName =
+            typeof row.agent_name === "string" && row.agent_name.trim().length > 0
+              ? row.agent_name.trim()
+              : null;
+          const rawModel =
+            typeof row.model_name === "string" && row.model_name.trim().length > 0
+              ? row.model_name.trim()
+              : typeof row.model === "string" && row.model.trim().length > 0
+                ? row.model.trim()
+                : null;
+          const workspacePath = parseWorkspaceUrisField(row.workspace_uris);
+          const lastUserInputMs = parseFlexibleTimestampMs(
+            row.last_user_input_time,
+          );
+          const lastModifiedMs = parseFlexibleTimestampMs(row.last_modified_time);
+
+          summaries.set(convId, {
+            conversationId: convId,
+            title,
+            status,
+            parentConversationId: parentId,
+            nestingDepth,
+            agentName,
+            modelName: rawModel,
+            workspacePath,
+            lastUserInputMs,
+            lastModifiedMs,
+          });
+
+          if (parentId && parentId !== convId) {
+            parentMap.set(convId, parentId);
+          }
+        }
       }
 
-      const stmt = db.prepare(
-        `SELECT parent_conversation_id FROM ${targetTable} WHERE ${idColumn} = ? LIMIT 1`,
-      );
+      // Also read `conversation_parents` table when present.
+      if (tableNames.includes("conversation_parents")) {
+        const pCols = db.prepare("PRAGMA table_info(conversation_parents)").all();
+        const pColNames = pCols
+          .map((row) => (typeof row.name === "string" ? row.name : ""))
+          .filter((name) => isSafeSqlIdent(name));
 
-      let current = conversationId;
-      let foundAnyRow = false;
-      const visited = new Set<string>([current]);
+        const childCol = [
+          "conversation_id",
+          "child_conversation_id",
+          "child_id",
+          "id",
+        ].find((c) => pColNames.includes(c));
+        const parentCol = [
+          "parent_conversation_id",
+          "parent_id",
+          "root_conversation_id",
+        ].find((c) => pColNames.includes(c));
 
-      for (let depth = 0; depth < MAX_PARENT_CHAIN_DEPTH; depth += 1) {
-        const row = stmt.get(current);
-        if (!row) {
-          break;
-        }
-        foundAnyRow = true;
-        const parent = row.parent_conversation_id;
         if (
-          typeof parent !== "string" ||
-          !parent.trim() ||
-          !isSafeId(parent.trim()) ||
-          visited.has(parent.trim())
+          childCol &&
+          parentCol &&
+          isSafeSqlIdent(childCol) &&
+          isSafeSqlIdent(parentCol)
         ) {
-          break;
+          const pRows = db
+            .prepare(`SELECT ${childCol}, ${parentCol} FROM conversation_parents`)
+            .all();
+          for (const row of pRows) {
+            const rawChild = row[childCol];
+            const rawParent = row[parentCol];
+            if (typeof rawChild !== "string" || typeof rawParent !== "string") {
+              continue;
+            }
+            const childId = rawChild.trim();
+            const parentId = rawParent.trim();
+            if (
+              !isSafeId(childId) ||
+              !isSafeId(parentId) ||
+              childId === parentId
+            ) {
+              continue;
+            }
+            if (!parentMap.has(childId)) {
+              parentMap.set(childId, parentId);
+            }
+          }
         }
-        current = parent.trim();
-        visited.add(current);
       }
 
-      return foundAnyRow ? current : null;
+      const childCounts = new Map<string, number>();
+      for (const [, parentId] of parentMap) {
+        childCounts.set(parentId, (childCounts.get(parentId) ?? 0) + 1);
+      }
+
+      const index: SqliteConversationIndex = {
+        summaries,
+        parentMap,
+        childCounts,
+      };
+      this.sqliteIndexCache = { sig, index };
+      return index;
     } catch {
+      this.sqliteIndexCache = null;
       return null;
     } finally {
       try {
@@ -583,12 +1252,15 @@ export class ContextResolver {
   }
 
   /**
-   * Resolves workspace path from `runtime.conversations[id].workspacePaths[0]`
-   * (or `.cwd`), falling back to `transcript.jsonl` workspace-marker inference.
+   * Resolves workspace path from:
+   * 1. `runtime.conversations[id].workspacePaths[0]` (or `.cwd`)
+   * 2. SQLite `conversation_summaries.workspace_uris` (instant, avoids 512 KiB transcript scan)
+   * 3. Fallback `transcript.jsonl` workspace-marker inference.
    */
   private async resolveWorkspacePath(
     conversationId: string,
     runtime?: RuntimeStore,
+    sqliteIndex?: SqliteConversationIndex | null,
   ): Promise<string | null> {
     const runtimeConv = runtime?.conversations?.[conversationId];
     if (runtimeConv) {
@@ -596,17 +1268,22 @@ export class ContextResolver {
         (entry) => typeof entry === "string" && entry.trim().length > 0,
       );
       if (fromArray) {
-        const normalized = normalizeWorkspacePath(fromArray);
+        const normalized = parseWorkspaceUri(fromArray);
         if (normalized) {
           return normalized;
         }
       }
       if (typeof runtimeConv.cwd === "string" && runtimeConv.cwd.trim().length > 0) {
-        const normalized = normalizeWorkspacePath(runtimeConv.cwd);
+        const normalized = parseWorkspaceUri(runtimeConv.cwd);
         if (normalized) {
           return normalized;
         }
       }
+    }
+
+    const fromSqlite = sqliteIndex?.summaries.get(conversationId)?.workspacePath;
+    if (fromSqlite) {
+      return fromSqlite;
     }
 
     return this.inferWorkspaceFromTranscript(conversationId);

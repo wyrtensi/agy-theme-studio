@@ -4,17 +4,20 @@ import {
   ANIMATION_KINDS,
   BASE_STATUSES,
   DATA_SOURCE_KINDS,
+  EFFECT_PLACEMENTS,
   EXTRACTION_MODES,
   REACTION_SCOPES,
   SHADER_KINDS,
   SUBTITLE_FORMATS,
   TRIGGER_KEYS,
+  VARIATION_MODES,
   WIDGET_ANCHOR_X,
   WIDGET_ANCHOR_Y,
   WIDGET_PIN_TARGETS,
   WIDGET_PLACEMENTS,
   WIDGET_STYLES,
   WIDGET_SURFACE_TARGETS,
+  ZONE_MODES,
 } from "./types.ts";
 
 const OPAQUE_HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
@@ -82,6 +85,9 @@ export const surfaceModeSchema = z.enum([
 export const shaderKindSchema = z.enum(SHADER_KINDS);
 export const triggerKeySchema = z.enum(TRIGGER_KEYS);
 export const animationKindSchema = z.enum(ANIMATION_KINDS);
+export const effectPlacementSchema = z.enum(EFFECT_PLACEMENTS);
+export const zoneModeSchema = z.enum(ZONE_MODES);
+export const variationModeSchema = z.enum(VARIATION_MODES);
 export const baseStatusSchema = z.enum(BASE_STATUSES);
 
 const SAFE_BUNDLED_ASSET_FILE_RE = /^[a-zA-Z0-9._-]+\.(webp|png|jpg)$/;
@@ -610,6 +616,11 @@ export const triggerConfigSchema = z.object({
   autoReturnMs: z.number().int().min(0).max(600000).optional(),
   cooldownMs: z.number().int().min(0).max(60000).optional(),
   customSvgFragment: z.string().max(128 * 1024).optional(),
+  placement: effectPlacementSchema.optional(),
+  zoneMode: zoneModeSchema.optional(),
+  variants: z.array(animationKindSchema).max(16).optional(),
+  variationMode: variationModeSchema.optional(),
+  hueJitterDeg: z.number().min(0).max(45).optional(),
 });
 
 export const themeRecipeSchema = z.object({
@@ -697,6 +708,7 @@ export const settingsStoreSchema = z.object({
   doneAutoReturnMs: z.number().int().min(0).max(600000),
   workingTimeoutMs: z.number().int().min(10000).max(3600000),
   passiveTranscriptTriggers: z.boolean(),
+  includeChildSessions: z.boolean().default(true),
   longRunMilestonesMs: z.array(z.number().int().positive()),
   contextHighThreshold: z.number().min(0.1).max(0.99),
   reactionScope: reactionScopeSchema.default("active"),
@@ -716,10 +728,17 @@ export const effectPulseSchema = z.object({
   createdAt: z.number().int().nonnegative(),
   expiresAt: z.number().int().nonnegative(),
   customSvgFragment: z.string().max(128 * 1024).optional(),
+  placement: effectPlacementSchema.optional(),
+  zoneMode: zoneModeSchema.optional(),
+  variants: z.array(animationKindSchema).max(16).optional(),
+  variationMode: variationModeSchema.optional(),
+  hueJitterDeg: z.number().min(0).max(45).optional(),
 });
 
 export const runtimeConversationStateSchema = z.object({
   conversationId: safeIdSchema,
+  parentConversationId: safeIdSchema.optional(),
+  isSubagent: z.boolean().optional(),
   workspacePaths: z.array(z.string()),
   cwd: z.string().optional(),
   modelName: z.string().optional(),

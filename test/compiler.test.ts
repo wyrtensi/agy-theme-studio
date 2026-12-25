@@ -557,8 +557,8 @@ describe("Status effects and organic waterRippleUp", () => {
     assert.equal(validation.ok, true, validation.errors.join("; "));
   });
 
-  it("supports all 19 AnimationKind variants cleanly in both surface and transparent overlay SVGs", () => {
-    assert.equal(ANIMATION_KINDS.length, 19);
+  it("supports all 24 AnimationKind variants cleanly in both surface and transparent overlay SVGs", () => {
+    assert.equal(ANIMATION_KINDS.length, 24);
     const recipe = makeBaseRecipe();
 
     for (const kind of ANIMATION_KINDS) {

@@ -375,7 +375,7 @@ function parseTimestampBlock(block: string): number | null {
   }
   const nanos = findIntegerField(cleaned, "nanos") ?? 0;
   const clampedNanos = Math.max(0, Math.min(999_999_999, nanos));
-  const millis = seconds * 1000 + Math.floor(clampedNanos / 1e6);
+  const millis = seconds * 1000 + Math.floor(clampedNanos / 1_000_000);
   return isValidEpochMs(millis) ? millis : null;
 }
 

@@ -44,6 +44,7 @@ import {
   animationKindSchema,
   baseStatusSchema,
   crossSessionSignalsConfigSchema,
+  effectPlacementSchema,
   effectPulseSchema,
   externalDataSourceConfigSchema,
   isSafeBundledAssetFile,
@@ -268,6 +269,31 @@ function applyThemePatch(base: ThemeRecipe, patch: ThemePatch): ThemeRecipe {
           : existing?.customSvgFragment !== undefined
             ? { customSvgFragment: existing.customSvgFragment }
             : {}),
+        ...(trigPatch.placement !== undefined
+          ? { placement: trigPatch.placement }
+          : existing?.placement !== undefined
+            ? { placement: existing.placement }
+            : {}),
+        ...(trigPatch.zoneMode !== undefined
+          ? { zoneMode: trigPatch.zoneMode }
+          : existing?.zoneMode !== undefined
+            ? { zoneMode: existing.zoneMode }
+            : {}),
+        ...(trigPatch.variants !== undefined
+          ? { variants: [...trigPatch.variants] }
+          : existing?.variants !== undefined
+            ? { variants: [...existing.variants] }
+            : {}),
+        ...(trigPatch.variationMode !== undefined
+          ? { variationMode: trigPatch.variationMode }
+          : existing?.variationMode !== undefined
+            ? { variationMode: existing.variationMode }
+            : {}),
+        ...(trigPatch.hueJitterDeg !== undefined
+          ? { hueJitterDeg: trigPatch.hueJitterDeg }
+          : existing?.hueJitterDeg !== undefined
+            ? { hueJitterDeg: existing.hueJitterDeg }
+            : {}),
       };
     }
     next.triggers = mergedTriggers;
@@ -296,6 +322,11 @@ const EFFECT_PRESET_NAMES = [
   "auroraCurtain",
   "sonarPing",
   "petalDrift",
+  "cometTrace",
+  "rippleRings",
+  "silkVeil",
+  "latticePulse",
+  "prismSpark",
   "custom",
 ] as const;
 
@@ -376,6 +407,36 @@ const EFFECT_PRESETS: Record<
     animation: "petalDrift",
     durationMs: 3200,
     intensity: 0.38,
+  },
+  cometTrace: {
+    trigger: "toolCall:git",
+    animation: "cometTrace",
+    durationMs: 2400,
+    intensity: 0.38,
+  },
+  rippleRings: {
+    trigger: "toolCall:test",
+    animation: "rippleRings",
+    durationMs: 2400,
+    intensity: 0.38,
+  },
+  silkVeil: {
+    trigger: "planReady",
+    animation: "silkVeil",
+    durationMs: 2800,
+    intensity: 0.36,
+  },
+  latticePulse: {
+    trigger: "swarmActivity",
+    animation: "latticePulse",
+    durationMs: 2400,
+    intensity: 0.38,
+  },
+  prismSpark: {
+    trigger: "testPassed",
+    animation: "prismSpark",
+    durationMs: 2400,
+    intensity: 0.4,
   },
   custom: {
     trigger: "agentCustom",
@@ -905,6 +966,9 @@ export function registerThemeStudioTools(
         forceSwap: false,
       });
 
+      const hostPresetHint =
+        'Ensure Antigravity Appearance Preset is set to "AGY Theme Studio" once (Settings > Appearance > Preset > AGY Theme Studio, or click Apply on the plugin card) so live wallpaper and reaction updates appear.';
+
       const applyHint = modeMismatch
         ? `Loaded "${recipe.name}" into the ${recipe.mode} live slot, but Antigravity is currently in ${hostMode} mode. Switch Appearance mode to ${recipe.mode} (and apply "AGY Theme Studio" in ${recipe.mode} mode) to see it.`
         : slotRes.seedsChanged
@@ -923,6 +987,7 @@ export function registerThemeStudioTools(
             seedsChanged: false,
             publishedStatic,
             applyHint,
+            hostPresetHint,
             readOnly: Boolean(slotRes.readOnly),
           },
         );
@@ -932,6 +997,7 @@ export function registerThemeStudioTools(
         `Applied "${recipe.name}" (${recipe.id}) to live-${recipe.mode} slot ${slotRes.slot}.`,
       ];
       if (applyHint) summaryParts.push(applyHint);
+      else summaryParts.push(hostPresetHint);
       if (publishStatic === true) {
         summaryParts.push(
           capped
@@ -952,6 +1018,7 @@ export function registerThemeStudioTools(
         publishedStatic,
         capped,
         applyHint,
+        hostPresetHint,
       });
     },
   );
@@ -1089,6 +1156,7 @@ export function registerThemeStudioTools(
         effect: z.enum(EFFECT_PRESET_NAMES),
         color: alphaHexSchema.optional(),
         animation: animationKindSchema.optional(),
+        placement: effectPlacementSchema.optional(),
         durationMs: z.number().int().min(100).max(60000).optional(),
         autoReturnMs: z.number().int().min(0).max(600000).optional(),
         intensity: z.number().min(0.1).max(1).optional(),
@@ -1100,6 +1168,7 @@ export function registerThemeStudioTools(
       effect,
       color,
       animation,
+      placement,
       durationMs,
       autoReturnMs,
       intensity,
@@ -1131,6 +1200,7 @@ export function registerThemeStudioTools(
         trigger: preset.trigger,
         ...(color ? { color } : {}),
         animation: resolvedAnim,
+        ...(placement ? { placement } : {}),
         intensity: intensity ?? preset.intensity,
         durationMs: resolvedDuration,
         createdAt: nowMs,
@@ -1598,6 +1668,7 @@ export function registerThemeStudioTools(
         doneAutoReturnMs: z.number().int().min(0).max(600000).optional(),
         workingTimeoutMs: z.number().int().min(10000).max(3600000).optional(),
         passiveTranscriptTriggers: z.boolean().optional(),
+        includeChildSessions: z.boolean().optional(),
         longRunMilestonesMs: z.array(z.number().int().positive()).optional(),
         contextHighThreshold: z.number().min(0.1).max(0.99).optional(),
         reactionScope: reactionScopeSchema.optional(),
@@ -1631,6 +1702,9 @@ export function registerThemeStudioTools(
       if (args.passiveTranscriptTriggers !== undefined) {
         patch.passiveTranscriptTriggers = args.passiveTranscriptTriggers;
       }
+      if (args.includeChildSessions !== undefined) {
+        patch.includeChildSessions = args.includeChildSessions;
+      }
       if (args.longRunMilestonesMs !== undefined) {
         patch.longRunMilestonesMs = args.longRunMilestonesMs;
       }
@@ -1655,6 +1729,7 @@ export function registerThemeStudioTools(
         patch.activeHostMode !== undefined ||
         patch.reactionScope !== undefined ||
         patch.lockedSessionId !== undefined ||
+        patch.includeChildSessions !== undefined ||
         patch.crossSessionSignals !== undefined
       ) {
         await deps.watcher.reconcileNow({
