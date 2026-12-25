@@ -18,11 +18,14 @@ import {
 } from "../src/engine/sanitizer.ts";
 import { evaluateThemeContrast } from "../src/shared/contrast.ts";
 import { isReservedLabel, themeRecipeSchema } from "../src/shared/schema.ts";
-import { SHADER_KINDS, type SurfaceRecipe } from "../src/shared/types.ts";
+import type { SurfaceRecipe } from "../src/shared/types.ts";
 
 const PROJECT_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const BUNDLED_DIR = path.join(PROJECT_ROOT, "assets", "bundled");
 const THUMBS_DIR = path.join(BUNDLED_DIR, "thumbs");
+
+const MAX_SCENIC_HOME_BYTES = 900 * 1024;
+const MAX_SCENIC_CHAT_BYTES = 450 * 1024;
 
 const SHADER_PRESET_IDS = [
   "deep-indigo",
@@ -36,43 +39,41 @@ const SHADER_PRESET_IDS = [
   "monochrome-ink",
   "paper-editorial",
   "bioluminescent-drift",
+] as const;
+
+const SCENIC_ART_PRESET_IDS = [
+  "kyoto-rain-shrine",
+  "sakura-evening-window",
   "rainy-midnight-glass",
   "alpine-starlight-ridge",
   "botanical-sunlit-glass",
   "moonlit-coastal-tide",
 ] as const;
 
-const SCENIC_SVG_PRESET_IDS = [
-  "kyoto-rain-shrine",
+const REMOVED_LEGACY_PRESET_IDS = [
   "lighthouse-storm-coast",
   "sunlit-greenhouse",
   "neon-rain-alley",
-  "sakura-evening-window",
   "hearth-observatory",
 ] as const;
 
 const EXPECTED_PRESET_IDS = [
-  "deep-indigo",
-  "alabaster-daylight",
-  "calm-space-observatory",
-  "midnight-ridge",
-  "pixel-dusk",
-  "aurora-silk",
-  "topographic-dusk",
-  "forest-firefly-canopy",
-  "monochrome-ink",
-  "paper-editorial",
-  "bioluminescent-drift",
-  "kyoto-rain-shrine",
-  "lighthouse-storm-coast",
-  "sunlit-greenhouse",
-  "neon-rain-alley",
-  "sakura-evening-window",
-  "hearth-observatory",
-  "rainy-midnight-glass",
-  "alpine-starlight-ridge",
-  "botanical-sunlit-glass",
-  "moonlit-coastal-tide",
+  ...SHADER_PRESET_IDS,
+  ...SCENIC_ART_PRESET_IDS,
+] as const;
+
+const ACTIVE_SHADER_KINDS = [
+  "meshGradient",
+  "grainGradient",
+  "liquidMetal",
+  "godRays",
+  "water",
+  "flutedGlass",
+  "smokeRing",
+  "neuroNoise",
+  "warp",
+  "oklchAurora",
+  "fluidCaustics",
 ] as const;
 
 function parseHexLuminance(hex: string): number {
@@ -83,15 +84,23 @@ function parseHexLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-describe("Curated 21 built-in presets", () => {
-  it("contains all 21 required curated presets and getBuiltInPreset returns isolated copies", () => {
-    assert.equal(BUILT_IN_PRESETS.length, 21);
+describe("Curated 17 built-in presets", () => {
+  it("contains all 17 curated presets (11 shader + 6 scenic art), excludes removed legacy SVG presets, and returns isolated copies", () => {
+    assert.equal(BUILT_IN_PRESETS.length, 17);
     const ids = BUILT_IN_PRESETS.map((p) => p.id);
     for (const expectedId of EXPECTED_PRESET_IDS) {
       assert.ok(ids.includes(expectedId), `Missing built-in preset "${expectedId}"`);
       const fetched = getBuiltInPreset(expectedId);
       assert.ok(fetched, `getBuiltInPreset("${expectedId}") returned undefined`);
       assert.equal(fetched.id, expectedId);
+    }
+
+    for (const removedId of REMOVED_LEGACY_PRESET_IDS) {
+      assert.equal(
+        getBuiltInPreset(removedId),
+        undefined,
+        `Removed legacy preset "${removedId}" must not be present`,
+      );
     }
 
     assert.equal(getBuiltInPreset("does-not-exist"), undefined);
@@ -173,7 +182,7 @@ describe("Curated 21 built-in presets", () => {
 
   it("light presets use light pastel glow tints rather than dark tints at low alpha", () => {
     const lightPresets = BUILT_IN_PRESETS.filter((p) => p.mode === "light");
-    assert.equal(lightPresets.length, 5);
+    assert.equal(lightPresets.length, 4);
 
     for (const preset of lightPresets) {
       for (const surface of [preset.surfaces.home, preset.surfaces.chat]) {
@@ -192,90 +201,9 @@ describe("Curated 21 built-in presets", () => {
     }
   });
 
-  it("includes figurative scenicLandscape, pixelated pixelArtScene, and all 6 v2 auteur architectural/weather/water themes", () => {
-    const ridge = getBuiltInPreset("midnight-ridge");
-    assert.ok(ridge?.surfaces.home.layers.some((l) => l.type === "scenicLandscape"));
-
-    const forest = getBuiltInPreset("forest-firefly-canopy");
-    assert.ok(forest?.surfaces.home.layers.some((l) => l.type === "scenicLandscape"));
-
-    const pixelDusk = getBuiltInPreset("pixel-dusk");
-    assert.equal(pixelDusk?.surfaces.home.mode, "shader");
-    assert.ok(pixelDusk?.surfaces.home.layers.some((l) => l.type === "pixelArtScene"));
-
-    const kyoto = getBuiltInPreset("kyoto-rain-shrine");
-    assert.ok(
-      kyoto?.surfaces.home.layers.some(
-        (l) => l.type === "architecturalScene" && l.sceneKind === "japaneseShrine",
-      ),
-    );
-    assert.ok(
-      kyoto?.surfaces.home.layers.some(
-        (l) => l.type === "weatherAtmosphere" && l.kind === "rain" && l.glassDroplets === false,
-      ),
-    );
-
-    const lighthouse = getBuiltInPreset("lighthouse-storm-coast");
-    assert.ok(
-      lighthouse?.surfaces.home.layers.some(
-        (l) => l.type === "architecturalScene" && l.sceneKind === "lighthouseCoast",
-      ),
-    );
-    assert.ok(lighthouse?.surfaces.home.layers.some((l) => l.type === "waterSurface"));
-    assert.ok(lighthouse?.surfaces.home.layers.some((l) => l.type === "celestialBody" && l.kind === "moon"));
-
-    const greenhouse = getBuiltInPreset("sunlit-greenhouse");
-    assert.equal(greenhouse?.mode, "light");
-    assert.ok(
-      greenhouse?.surfaces.home.layers.some(
-        (l) => l.type === "architecturalScene" && l.sceneKind === "greenhouseGlass",
-      ),
-    );
-    assert.ok(
-      greenhouse?.surfaces.home.layers.some(
-        (l) => l.type === "weatherAtmosphere" && l.kind === "dustMotes",
-      ),
-    );
-
-    const alley = getBuiltInPreset("neon-rain-alley");
-    assert.ok(
-      alley?.surfaces.home.layers.some(
-        (l) => l.type === "architecturalScene" && l.sceneKind === "cyberAlley",
-      ),
-    );
-    assert.equal(alley?.triggers.turnDone?.animation, "prismRefraction");
-
-    const sakura = getBuiltInPreset("sakura-evening-window");
-    assert.equal(sakura?.mode, "light");
-    assert.ok(
-      sakura?.surfaces.home.layers.some(
-        (l) => l.type === "architecturalScene" && l.sceneKind === "rainyWindow",
-      ),
-    );
-    assert.ok(
-      sakura?.surfaces.home.layers.some(
-        (l) => l.type === "weatherAtmosphere" && l.kind === "petals",
-      ),
-    );
-    assert.equal(sakura?.triggers.chatSwitched?.animation, "petalDrift");
-
-    const hearth = getBuiltInPreset("hearth-observatory");
-    assert.ok(
-      hearth?.surfaces.home.layers.some(
-        (l) => l.type === "architecturalScene" && l.sceneKind === "desertObservatory",
-      ),
-    );
-    assert.ok(hearth?.surfaces.home.layers.some((l) => l.type === "celestialBody" && l.kind === "eclipse"));
-    assert.ok(
-      hearth?.surfaces.home.layers.some(
-        (l) => l.type === "weatherAtmosphere" && l.kind === "embers",
-      ),
-    );
-    assert.equal(hearth?.triggers.messageSent?.animation, "emberRise");
-  });
-
-  it("ships all 15 abstract & scene presets as shader recipes backed by valid bundled WebP assets & thumbs while keeping 6 scenic presets untouched", () => {
+  it("ships 11 WebGL2 shader presets and 6 static bundledAsset scenic art presets with valid WebP pairs, thumbs, and zero orphan files", () => {
     const usedKinds = new Set<string>();
+    const expectedBundledFiles = new Set<string>();
 
     for (const id of SHADER_PRESET_IDS) {
       const preset = getBuiltInPreset(id);
@@ -297,6 +225,8 @@ describe("Curated 21 built-in presets", () => {
           bundledAsset,
           `Missing bundledAsset on "${id}/${surfaceKey}"`,
         );
+        expectedBundledFiles.add(bundledAsset.file);
+
         const assetPath = path.join(BUNDLED_DIR, bundledAsset.file);
         const thumbPath = path.join(THUMBS_DIR, bundledAsset.file);
 
@@ -339,33 +269,105 @@ describe("Curated 21 built-in presets", () => {
       }
     }
 
-    // All 15 shader kinds must be showcased across the built-in fleet
-    for (const kind of SHADER_KINDS) {
+    for (const kind of ACTIVE_SHADER_KINDS) {
       assert.ok(
         usedKinds.has(kind),
-        `Shader kind "${kind}" is not used by any built-in preset`,
+        `Active shader kind "${kind}" is not used by any built-in shader preset`,
       );
     }
 
-    // 6 scenic presets remain untouched layered SVG compositions
-    for (const id of SCENIC_SVG_PRESET_IDS) {
+    for (const id of SCENIC_ART_PRESET_IDS) {
       const preset = getBuiltInPreset(id);
-      assert.ok(preset, `Missing scenic preset "${id}"`);
-      assert.equal(preset.surfaces.home.mode, "layered");
-      assert.equal(preset.surfaces.chat.mode, "layered");
+      assert.ok(preset, `Missing scenic art preset "${id}"`);
+
+      for (const surfaceKey of ["home", "chat"] as const) {
+        const surface: SurfaceRecipe = preset.surfaces[surfaceKey];
+        assert.equal(
+          surface.mode,
+          "bundledAsset",
+          `Expected scenic preset "${id}/${surfaceKey}" to use mode "bundledAsset"`,
+        );
+        assert.equal(
+          surface.layers.length,
+          0,
+          `Scenic preset "${id}/${surfaceKey}" must not carry legacy SVG clipart layers`,
+        );
+
+        const bundledAsset = surface.bundledAsset;
+        assert.ok(bundledAsset, `Missing bundledAsset on "${id}/${surfaceKey}"`);
+        assert.equal(bundledAsset.file, `${id}-${surfaceKey}.webp`);
+        assert.equal(bundledAsset.mime, "image/webp");
+        assert.equal(bundledAsset.animated, false);
+        assert.equal(bundledAsset.width, 1920);
+        assert.equal(bundledAsset.height, 1200);
+        expectedBundledFiles.add(bundledAsset.file);
+
+        const assetPath = path.join(BUNDLED_DIR, bundledAsset.file);
+        const thumbPath = path.join(THUMBS_DIR, bundledAsset.file);
+        assert.equal(existsSync(assetPath), true, `Missing scenic WebP: ${assetPath}`);
+        assert.equal(existsSync(thumbPath), true, `Missing scenic thumb: ${thumbPath}`);
+
+        const assetBytes = readFileSync(assetPath);
+        const maxBytes = surfaceKey === "home" ? MAX_SCENIC_HOME_BYTES : MAX_SCENIC_CHAT_BYTES;
+        assert.ok(
+          assetBytes.byteLength > 0 && assetBytes.byteLength <= maxBytes,
+          `Scenic asset "${bundledAsset.file}" (${assetBytes.byteLength} B) exceeds ${maxBytes} B budget`,
+        );
+        const assetCheck = validateRasterAsset(assetBytes, "webp");
+        assert.equal(assetCheck.ok, true, `Invalid WebP "${bundledAsset.file}": ${assetCheck.errors.join("; ")}`);
+        assert.equal(assetCheck.mime, "image/webp");
+
+        const thumbBytes = readFileSync(thumbPath);
+        assert.ok(
+          thumbBytes.byteLength > 0 && thumbBytes.byteLength <= 128 * 1024,
+          `Scenic thumb "${bundledAsset.file}" out of bounds: ${thumbBytes.byteLength}`,
+        );
+        const thumbCheck = validateRasterAsset(thumbBytes, "webp");
+        assert.equal(thumbCheck.ok, true, `Invalid WebP thumb "${bundledAsset.file}": ${thumbCheck.errors.join("; ")}`);
+      }
+
+      // Delicate pure-vector outer-margin chatColumn accents with readingVeil, zero architectural clipart
+      assert.equal(preset.surfaces.chatColumn.enabled, true);
+      assert.ok(
+        preset.surfaces.chatColumn.layers.some((l) => l.type === "readingVeil"),
+        `Scenic preset "${id}" chatColumn must include a readingVeil`,
+      );
+      assert.equal(
+        preset.surfaces.chatColumn.layers.some((l) => l.type === "architecturalScene"),
+        false,
+        `Scenic preset "${id}" chatColumn must not contain architecturalScene clipart`,
+      );
     }
 
-    // Total assets/bundled/ footprint stays within budget (< 75 MiB, every file strictly <= 4 MiB)
+    // Sakura keeps its petalDrift chatSwitched trigger enabled
+    const sakura = getBuiltInPreset("sakura-evening-window");
+    assert.equal(sakura?.mode, "light");
+    assert.equal(sakura?.triggers.chatSwitched?.enabled, true);
+    assert.equal(sakura?.triggers.chatSwitched?.animation, "petalDrift");
+
+    // Zero orphan WebP files in assets/bundled/ or assets/bundled/thumbs/
     let totalBytes = 0;
     for (const entry of readdirSync(BUNDLED_DIR)) {
       const full = path.join(BUNDLED_DIR, entry);
       const st = statSync(full);
-      if (st.isFile()) totalBytes += st.size;
+      if (st.isFile()) {
+        assert.ok(
+          expectedBundledFiles.has(entry),
+          `Orphan file found in assets/bundled/: "${entry}"`,
+        );
+        totalBytes += st.size;
+      }
     }
     for (const entry of readdirSync(THUMBS_DIR)) {
       const full = path.join(THUMBS_DIR, entry);
       const st = statSync(full);
-      if (st.isFile()) totalBytes += st.size;
+      if (st.isFile()) {
+        assert.ok(
+          expectedBundledFiles.has(entry),
+          `Orphan thumbnail found in assets/bundled/thumbs/: "${entry}"`,
+        );
+        totalBytes += st.size;
+      }
     }
     assert.ok(
       totalBytes < 75 * 1024 * 1024,

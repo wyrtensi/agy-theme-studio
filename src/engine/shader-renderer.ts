@@ -671,8 +671,15 @@ void main() {
 }
 `;
 
-const RAIN_WINDOW_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
+/**
+ * Shared compact atmospheric fallback shader for legacy scenic shader kinds
+ * (`rainWindow`, `starlightHorizon`, `sunlitCanopy`, `oceanHorizon`).
+ * Museum-grade scenic presets now ship as static matte-graded `bundledAsset`
+ * WebP pairs; this compact periodic shader preserves `SHADER_KINDS` API
+ * compatibility while keeping the single-file Studio UI bundle well under 1 MiB.
+ */
+const SCENIC_ATMOSPHERE_FALLBACK_SHADER = `#version 300 es
+precision mediump float;
 uniform vec2 u_resolution;
 uniform float u_time;
 uniform vec4 u_colorBack;
@@ -680,242 +687,26 @@ uniform vec4 u_colors[6];
 uniform float u_colorsCount;
 uniform float u_scale;
 uniform float u_distortion;
+uniform float u_swirl;
 uniform float u_softness;
 uniform float u_seed;
 in vec2 v_uv;
 out vec4 fragColor;
-float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float rainLayer(vec2 uv, float cols, float speedMul, float ph){
-  float colId=floor(uv.x*cols);
-  float colOff=h21(vec2(colId,u_seed*0.37+2.1));
-  vec2 g=vec2(uv.x*cols, uv.y*(cols*0.26)+ph*speedMul+colOff*5.0);
-  vec2 id=floor(g), f=fract(g);
-  float r=h21(id+u_seed*0.13);
-  float x=0.2+0.6*r+0.09*sin(g.y*1.2+r*6.28318);
-  float dx=abs(f.x-x);
-  float drop=smoothstep(0.11,0.018,length(vec2(dx*1.5,(f.y-0.78)*0.6)));
-  float trail=smoothstep(0.03,0.004,dx)*smoothstep(0.06,0.78,f.y)*smoothstep(0.92,0.78,f.y)*0.5;
-  return step(0.46,r)*(drop*0.75+trail);
+void main() {
+  float asp = u_resolution.x / max(1.0, u_resolution.y);
+  vec2 p = (v_uv - 0.5) * vec2(asp, 1.0) / max(0.25, u_scale);
+  float ph = u_time + fract(u_seed * 0.137) * 6.2831853;
+  float w1 = sin(p.x * 2.2 + cos(ph) * 0.8 + p.y * (1.4 + u_swirl));
+  float w2 = cos(p.y * 2.6 - sin(ph) * 0.8 + w1 * (0.35 + u_distortion * 0.45));
+  float band = smoothstep(-0.85, 0.85, mix(w1, w2, clamp(u_softness, 0.0, 1.0)));
+  vec3 cBack = u_colorBack.rgb;
+  vec3 c1 = u_colors[min(1, int(u_colorsCount) - 1)].rgb;
+  vec3 c2 = u_colors[min(2, int(u_colorsCount) - 1)].rgb;
+  vec3 col = mix(cBack, c1, smoothstep(0.0, 1.0, 1.0 - v_uv.y) * 0.55);
+  col = mix(col, c2, band * 0.34);
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
-void main(){
-  float asp=u_resolution.x/max(1.0,u_resolution.y);
-  float ph=u_time/6.2831853;
-  vec2 uv=v_uv;
-  vec2 p=(uv-0.5)*vec2(asp,1.0)/max(0.4,u_scale);
-  float s1=rainLayer(p*vec2(1.0,1.0), 18.0, 2.0, ph);
-  float s2=rainLayer(p*vec2(1.15,1.0)+vec2(3.7,0.2), 28.0, 3.0, ph);
-  float streak=clamp(s1+s2*0.65,0.0,1.2);
-  vec2 refr=vec2(s1-s2, streak*0.4)*0.018*(0.5+u_distortion);
-  vec2 bp=p+refr;
-  vec3 cBack=u_colorBack.rgb;
-  vec3 c1=u_colors[min(1,int(u_colorsCount)-1)].rgb;
-  vec3 c2=u_colors[min(2,int(u_colorsCount)-1)].rgb;
-  vec3 c3=u_colors[min(3,int(u_colorsCount)-1)].rgb;
-  vec3 c4=u_colors[min(4,int(u_colorsCount)-1)].rgb;
-  vec3 col=mix(cBack,c1,smoothstep(0.0,0.85,1.0-uv.y)*0.65);
-  // Falling mist rain lines in background
-  vec2 rg=vec2((uv.x+uv.y*0.1)*asp*95.0, uv.y*3.0+ph*12.0);
-  float rl=smoothstep(0.18,0.0,abs(fract(rg.x)-0.5))*smoothstep(0.25,0.95,fract(rg.y+h21(floor(rg.x)*vec2(1.7,3.1))))*step(0.68,h21(vec2(floor(rg.x),u_seed)));
-  col+=mix(c2,c4,0.5)*rl*0.12;
-  // Soft refracted city bokeh orbs
-  for(int i=0;i<10;i++){
-    float fi=float(i);
-    vec2 ctr=vec2((h21(vec2(fi,1.3+u_seed))-0.5)*asp*1.08, (h21(vec2(fi,7.1+u_seed))-0.5)*0.82);
-    ctr.x+=0.03*cos(u_time+fi*1.7);
-    ctr.y+=0.025*sin(u_time+fi*2.3);
-    float rad=mix(0.06,0.175,h21(vec2(fi,4.4)));
-    float d=length(bp-ctr);
-    float orb=smoothstep(rad,rad*(0.24+0.35*u_softness),d);
-    float rim=smoothstep(rad*0.18,0.0,abs(d-rad*0.86))*0.24;
-    vec3 bc=(i==0||i==3||i==6||i==9)?c3:((i==1||i==4||i==7)?c2:c4);
-    col+=bc*(orb*0.36+rim*0.2)*(0.6+0.4*h21(vec2(fi,9.2)));
-  }
-  col+=mix(c2,c3,0.45)*streak*0.2;
-  col+=vec3(0.82,0.9,1.0)*pow(clamp(s1,0.0,1.0),2.0)*0.12;
-  fragColor=vec4(clamp(col,0.0,1.0),1.0);
-}`;
-
-const STARLIGHT_HORIZON_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
-uniform vec2 u_resolution;
-uniform float u_time;
-uniform vec4 u_colorBack;
-uniform vec4 u_colors[6];
-uniform float u_colorsCount;
-uniform float u_scale;
-uniform float u_softness;
-uniform float u_seed;
-in vec2 v_uv;
-out vec4 fragColor;
-float h21(vec2 p){p=fract(p*vec2(234.12,567.89));p+=dot(p,p+31.7);return fract(p.x*p.y);}
-float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-float ridge(float x, float s){
-  float v=0.0,a=0.5,fr=1.2;
-  for(int i=0;i<4;i++){v+=a*(1.0-abs(2.0*noise(vec2(x*fr+s,s*0.3))-1.0));fr*=2.05;a*=0.48;}
-  return v;
-}
-float stars(vec2 uv, float scale, float tw){
-  vec2 g=uv*scale, id=floor(g), f=fract(g)-0.5;
-  float r=h21(id+u_seed*0.17);
-  vec2 o=(vec2(r,h21(id+19.3))-0.5)*0.65;
-  float d=length(f-o);
-  float blink=0.62+0.38*sin(tw+r*6.28318*3.0);
-  return step(0.92,r)*smoothstep(0.11,0.008,d)*blink*(0.65+0.35*h21(id+7.7));
-}
-void main(){
-  float asp=u_resolution.x/max(1.0,u_resolution.y);
-  vec2 uv=v_uv;
-  float hor=0.31;
-  float inWater=step(uv.y,hor);
-  float ry=mix(uv.y, hor+(hor-uv.y)*1.28, inWater);
-  vec2 sky=vec2((uv.x-0.5)*asp/max(0.4,u_scale), ry);
-  if(inWater>0.5){sky.x+=0.012*sin(uv.y*120.0+u_time*2.0+noise(vec2(uv.x*9.0,u_time*0.0))*2.0)*smoothstep(hor,0.0,uv.y);}
-  vec3 c0=u_colorBack.rgb;
-  vec3 c1=u_colors[min(1,int(u_colorsCount)-1)].rgb;
-  vec3 c2=u_colors[min(2,int(u_colorsCount)-1)].rgb;
-  vec3 c3=u_colors[min(3,int(u_colorsCount)-1)].rgb;
-  vec3 col=mix(c1,c0,smoothstep(hor,0.98,ry));
-  // Soft diagonal Milky Way band
-  float mwCoord=(sky.x*0.62+sky.y*0.78)-0.36;
-  float mwBand=exp(-mwCoord*mwCoord*11.0);
-  float mwTex=noise(sky*vec2(3.6,4.2)+vec2(cos(u_time)*0.12,sin(u_time)*0.12));
-  col+=mix(c2,c3,mwTex)*mwBand*smoothstep(hor-0.02,hor+0.22,ry)*0.34;
-  // Horizon airglow
-  col+=c2*exp(-pow((ry-hor)*6.5,2.0))*0.24;
-  // Twinkling stars
-  float st=stars(sky,34.0,u_time)+stars(sky+vec2(4.2,1.9),58.0,u_time*2.0)*0.7;
-  col+=mix(vec3(0.88,0.93,1.0),c3,0.28)*st*smoothstep(hor,hor+0.08,ry)*(inWater>0.5?0.48:1.0);
-  // 3 layered alpine mountain ridges
-  float rFar=hor+0.05+0.13*ridge(sky.x*1.15,u_seed+1.3);
-  float rMid=hor+0.02+0.105*ridge(sky.x*1.65+2.1,u_seed+4.7);
-  float rNear=hor-0.005+0.075*ridge(sky.x*2.15+5.4,u_seed+9.1);
-  if(ry<rFar){col=mix(c0,c1,0.34)+c2*smoothstep(rFar-0.012,rFar,ry)*0.16;}
-  if(ry<rMid){col=mix(c0,c1,0.2)+c2*smoothstep(rMid-0.009,rMid,ry)*0.12;}
-  if(ry<rNear){col=c0*0.9+c1*0.08;}
-  if(inWater>0.5){
-    float rip=0.5+0.5*sin(uv.y*160.0+u_time*2.0+sky.x*5.0);
-    col=mix(c0*0.72,col,0.68)+c2*rip*0.04*smoothstep(0.0,hor,uv.y);
-  }
-  col+=c3*exp(-pow((uv.y-hor)*140.0,2.0))*0.12;
-  fragColor=vec4(clamp(col,0.0,1.0),1.0);
-}`;
-
-const SUNLIT_CANOPY_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
-uniform vec2 u_resolution;
-uniform float u_time;
-uniform vec4 u_colorBack;
-uniform vec4 u_colors[6];
-uniform float u_colorsCount;
-uniform float u_scale;
-uniform float u_softness;
-uniform float u_seed;
-in vec2 v_uv;
-out vec4 fragColor;
-float h21(vec2 p){p=fract(p*vec2(173.1,391.7));p+=dot(p,p+27.3);return fract(p.x*p.y);}
-float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-float leafShape(vec2 p, vec2 c, float ang, float sz){
-  vec2 d=p-c;
-  float ca=cos(ang),sa=sin(ang);
-  d=vec2(ca*d.x-sa*d.y,sa*d.x+ca*d.y)/sz;
-  float w=0.4*(1.0-d.y*d.y)*smoothstep(-1.05,-0.45,d.y)*smoothstep(1.05,0.35,d.y);
-  return smoothstep(w+0.11,w-0.09,abs(d.x))*smoothstep(1.04,0.68,abs(d.y));
-}
-void main(){
-  float asp=u_resolution.x/max(1.0,u_resolution.y);
-  vec2 uv=v_uv;
-  vec2 p=(uv-0.5)*vec2(asp,1.0)/max(0.4,u_scale);
-  vec3 linen=u_colorBack.rgb;
-  vec3 sage=u_colors[min(1,int(u_colorsCount)-1)].rgb;
-  vec3 moss=u_colors[min(2,int(u_colorsCount)-1)].rgb;
-  vec3 gold=u_colors[min(3,int(u_colorsCount)-1)].rgb;
-  vec3 col=mix(linen,gold,0.28*(1.0-length(uv-vec2(0.76,0.82))));
-  // Diagonal warm golden morning rays
-  float rayCoord=uv.x*0.72-uv.y*0.62;
-  float rays=0.5+0.5*sin(rayCoord*14.0+noise(vec2(rayCoord*5.0,cos(u_time)*0.4))*1.8);
-  rays=pow(rays,2.0)*smoothstep(0.05,0.92,uv.y*0.65+uv.x*0.45);
-  col=mix(col,gold,rays*0.24);
-  // Dappled sunlit canopy bokeh pools
-  float swx=0.028*cos(u_time), swy=0.018*sin(u_time);
-  float dapple=smoothstep(0.36,0.76,noise(p*3.1+vec2(swx*3.0,swy*3.0)+u_seed*0.03));
-  col=mix(col,mix(linen,gold,0.42),dapple*0.26);
-  // Translucent botanical leaf fronds swaying forward periodically along upper/side edges
-  float leafShadow=0.0, leafRim=0.0;
-  for(int i=0;i<10;i++){
-    float fi=float(i);
-    float side=i<5?-1.0:1.0;
-    vec2 base=vec2(side*(0.46+0.36*h21(vec2(fi,1.2))), 0.16+0.32*h21(vec2(fi,3.4)));
-    base.x+=0.024*cos(u_time+fi*0.9);
-    base.y+=0.016*sin(u_time+fi*1.3);
-    float ang=side*(0.65+0.55*h21(vec2(fi,5.6)))+0.09*sin(u_time+fi*1.1);
-    float sz=0.25+0.16*h21(vec2(fi,8.9));
-    float l=leafShape(p,base,ang,sz);
-    leafShadow=max(leafShadow,l*(0.52+0.3*h21(vec2(fi,2.2))));
-    leafRim=max(leafRim,l*smoothstep(0.55,1.0,uv.y));
-  }
-  col=mix(col,mix(sage,moss,0.52),leafShadow*(0.52+0.18*(1.0-u_softness)));
-  col=mix(col,gold,leafRim*0.1);
-  fragColor=vec4(clamp(col,0.0,1.0),1.0);
-}`;
-
-const OCEAN_HORIZON_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
-uniform vec2 u_resolution;
-uniform float u_time;
-uniform vec4 u_colorBack;
-uniform vec4 u_colors[6];
-uniform float u_colorsCount;
-uniform float u_scale;
-uniform float u_distortion;
-uniform float u_seed;
-in vec2 v_uv;
-out vec4 fragColor;
-float h21(vec2 p){p=fract(p*vec2(191.3,419.7));p+=dot(p,p+43.2);return fract(p.x*p.y);}
-void main(){
-  float asp=u_resolution.x/max(1.0,u_resolution.y);
-  vec2 uv=v_uv;
-  float hor=0.46;
-  vec3 c0=u_colorBack.rgb;
-  vec3 c1=u_colors[min(1,int(u_colorsCount)-1)].rgb;
-  vec3 c2=u_colors[min(2,int(u_colorsCount)-1)].rgb;
-  vec3 c3=u_colors[min(3,int(u_colorsCount)-1)].rgb;
-  vec3 moonCol=u_colors[min(4,int(u_colorsCount)-1)].rgb;
-  vec2 moonPos=vec2(-0.48*asp,0.74);
-  vec2 sp=vec2((uv.x-0.5)*asp,uv.y);
-  vec3 col;
-  if(uv.y>=hor){
-    col=mix(c1,c0,smoothstep(hor,1.0,uv.y));
-    float md=length(sp-moonPos);
-    col+=c2*exp(-md*3.2)*0.28+moonCol*smoothstep(0.056,0.044,md)*0.95;
-    // Stars
-    vec2 g=sp*38.0, id=floor(g), f=fract(g)-0.5;
-    float r=h21(id+u_seed*0.11);
-    float tw=0.6+0.4*sin(u_time+r*18.8495);
-    col+=vec3(0.86,0.92,1.0)*step(0.935,r)*smoothstep(0.1,0.01,length(f-(vec2(r,h21(id+7.3))-0.5)*0.6))*tw*smoothstep(hor,hor+0.12,uv.y);
-    // Subtle distant lighthouse sweep from right headland
-    vec2 lh=vec2(0.68*asp,hor+0.025);
-    vec2 ld=sp-lh;
-    float ang=sin(u_time)*0.52-0.25;
-    float beam=exp(-pow((atan(ld.y,-ld.x)-ang)*9.5,2.0))*exp(-length(ld)*2.2)*step(0.0, -ld.x+0.1);
-    col+=moonCol*beam*0.26;
-    // Far headland silhouette
-    float cape=hor+0.045*smoothstep(0.45*asp,0.78*asp,sp.x);
-    if(uv.y<cape)col=c0*0.85;
-  }else{
-    float d=(hor-uv.y)/hor;
-    float z=1.0/(d+0.08);
-    float wave=sin(z*1.6+u_time*2.0+sin(sp.x*3.0+u_time)*0.7)+0.55*sin(z*3.1+u_time*3.0-sp.x*2.2);
-    float crest=smoothstep(0.55,1.35,wave);
-    col=mix(c1*0.92,c0*0.82,pow(d,0.68))+c2*crest*0.14*(1.0-d*0.55);
-    // Shimmering silver-teal moonlight path across forward-rolling swells
-    float pathW=0.055+d*0.32;
-    float shimmer=exp(-pow((sp.x-moonPos.x)/pathW,2.0));
-    float glint=pow(clamp(0.5+0.5*sin(z*4.8+u_time*3.0+wave*(1.2+u_distortion)),0.0,1.0),5.0);
-    col+=mix(c3,moonCol,0.55)*shimmer*(0.24+0.78*glint)*(0.38+0.62*(1.0-d*0.6));
-  }
-  col+=c3*exp(-pow((uv.y-hor)*110.0,2.0))*0.2;
-  fragColor=vec4(clamp(col,0.0,1.0),1.0);
-}`;
+`;
 
 function getFragmentShaderSource(kind: ShaderKind): string {
   switch (kind) {
@@ -942,13 +733,10 @@ function getFragmentShaderSource(kind: ShaderKind): string {
     case "fluidCaustics":
       return FLUID_CAUSTICS_FRAGMENT_SHADER;
     case "rainWindow":
-      return RAIN_WINDOW_FRAGMENT_SHADER;
     case "starlightHorizon":
-      return STARLIGHT_HORIZON_FRAGMENT_SHADER;
     case "sunlitCanopy":
-      return SUNLIT_CANOPY_FRAGMENT_SHADER;
     case "oceanHorizon":
-      return OCEAN_HORIZON_FRAGMENT_SHADER;
+      return SCENIC_ATMOSPHERE_FALLBACK_SHADER;
   }
 }
 
