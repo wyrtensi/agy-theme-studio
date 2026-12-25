@@ -1048,7 +1048,7 @@ export function renderReactionsTab(
   }
 
   // Category filter tabs for the 30 triggers
-  const catSeg = el("div", { className: "segmented", attrs: { role: "group", style: "margin-bottom: 10px;" } });
+  const catSeg = el("div", { className: "segmented rx-cats", attrs: { role: "group" } });
   for (const c of [
     { id: "all" as const, key: "reactions.cat.all" as I18nKey },
     { id: "lifecycle" as const, key: "reactions.group.lifecycle" as I18nKey },
