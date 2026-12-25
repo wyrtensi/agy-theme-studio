@@ -367,14 +367,150 @@ function createDefaultMetric(
   };
 }
 
-function createStarterWidget(ctx: StudioContext): WidgetConfig {
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const STYLE_GROUPS: ReadonlyArray<{ labelKey: I18nKey; styles: readonly WidgetStyle[] }> = [
+  {
+    labelKey: "widgets.styleGroup.bars",
+    styles: ["minimalLine", "thinStrip", "segmentedBar", "dualBar", "hairlineBar"],
+  },
+  {
+    labelKey: "widgets.styleGroup.compact",
+    styles: ["microDot", "floatingText", "verticalRail", "glassPill"],
+  },
+  {
+    labelKey: "widgets.styleGroup.telemetry",
+    styles: ["arcGauge", "sparkStrip", "telemetryHud", "metricCard", "ringGauge"],
+  },
+];
+
+type GlyphSpec = ReadonlyArray<readonly [string, Record<string, string>]>;
+
+const STYLE_GLYPHS: Record<WidgetStyle, GlyphSpec> = {
+  minimalLine: [
+    ["rect", { x: "3", y: "9", width: "34", height: "2.5", rx: "1", fill: "currentColor", opacity: "0.28" }],
+    ["rect", { x: "3", y: "9", width: "22", height: "2.5", rx: "1", fill: "var(--accent)" }],
+  ],
+  thinStrip: [
+    ["rect", { x: "3", y: "6", width: "34", height: "8", rx: "3", fill: "none", stroke: "currentColor", opacity: "0.45" }],
+    ["rect", { x: "6", y: "9", width: "8", height: "2", rx: "1", fill: "currentColor", opacity: "0.65" }],
+    ["rect", { x: "16", y: "9", width: "12", height: "2", rx: "1", fill: "var(--accent)" }],
+    ["rect", { x: "30", y: "9", width: "4", height: "2", rx: "1", fill: "currentColor" }],
+  ],
+  segmentedBar: [
+    ["rect", { x: "4", y: "7", width: "5", height: "6", rx: "1", fill: "var(--accent)" }],
+    ["rect", { x: "11", y: "7", width: "5", height: "6", rx: "1", fill: "var(--accent)" }],
+    ["rect", { x: "18", y: "7", width: "5", height: "6", rx: "1", fill: "var(--accent)" }],
+    ["rect", { x: "25", y: "7", width: "5", height: "6", rx: "1", fill: "currentColor", opacity: "0.25" }],
+    ["rect", { x: "32", y: "7", width: "4", height: "6", rx: "1", fill: "currentColor", opacity: "0.25" }],
+  ],
+  dualBar: [
+    ["rect", { x: "4", y: "5", width: "32", height: "3", rx: "1.5", fill: "currentColor", opacity: "0.25" }],
+    ["rect", { x: "4", y: "5", width: "24", height: "3", rx: "1.5", fill: "var(--accent)" }],
+    ["rect", { x: "4", y: "12", width: "32", height: "3", rx: "1.5", fill: "currentColor", opacity: "0.25" }],
+    ["rect", { x: "4", y: "12", width: "15", height: "3", rx: "1.5", fill: "var(--accent)" }],
+  ],
+  hairlineBar: [
+    ["rect", { x: "2", y: "4", width: "36", height: "2", rx: "1", fill: "currentColor", opacity: "0.25" }],
+    ["rect", { x: "2", y: "4", width: "24", height: "2", rx: "1", fill: "var(--accent)" }],
+    ["rect", { x: "20", y: "9", width: "18", height: "7", rx: "3.5", fill: "none", stroke: "currentColor", opacity: "0.55" }],
+    ["circle", { cx: "24", cy: "12.5", r: "1.5", fill: "var(--accent)" }],
+  ],
+  microDot: [
+    ["rect", { x: "7", y: "6", width: "26", height: "8", rx: "4", fill: "none", stroke: "currentColor", opacity: "0.45" }],
+    ["circle", { cx: "12", cy: "10", r: "2", fill: "var(--accent)" }],
+    ["rect", { x: "16", y: "9", width: "5", height: "2", rx: "1", fill: "currentColor" }],
+    ["circle", { cx: "25", cy: "10", r: "2", fill: "currentColor", opacity: "0.6" }],
+    ["rect", { x: "28", y: "9", width: "3", height: "2", rx: "1", fill: "currentColor" }],
+  ],
+  floatingText: [
+    ["rect", { x: "6", y: "8", width: "12", height: "3.5", rx: "1", fill: "currentColor", opacity: "0.55" }],
+    ["rect", { x: "20", y: "7", width: "14", height: "5", rx: "1", fill: "var(--accent)" }],
+  ],
+  verticalRail: [
+    ["rect", { x: "18", y: "2", width: "4", height: "16", rx: "2", fill: "currentColor", opacity: "0.28" }],
+    ["rect", { x: "18", y: "7", width: "4", height: "11", rx: "2", fill: "var(--accent)" }],
+    ["rect", { x: "11", y: "4", width: "5", height: "1.5", rx: "0.5", fill: "currentColor", opacity: "0.45" }],
+    ["rect", { x: "24", y: "14", width: "5", height: "1.5", rx: "0.5", fill: "currentColor", opacity: "0.45" }],
+  ],
+  glassPill: [
+    ["rect", { x: "4", y: "5", width: "32", height: "10", rx: "5", fill: "none", stroke: "currentColor", opacity: "0.6" }],
+    ["circle", { cx: "10", cy: "10", r: "2", fill: "var(--accent)" }],
+    ["rect", { x: "15", y: "8", width: "8", height: "2", rx: "1", fill: "currentColor" }],
+    ["rect", { x: "15", y: "11.5", width: "14", height: "1.8", rx: "0.9", fill: "currentColor", opacity: "0.35" }],
+  ],
+  arcGauge: [
+    ["path", { d: "M10 15 A10 10 0 0 1 30 15", fill: "none", stroke: "currentColor", "stroke-width": "2.6", "stroke-linecap": "round", opacity: "0.28" }],
+    ["path", { d: "M10 15 A10 10 0 0 1 26 7", fill: "none", stroke: "var(--accent)", "stroke-width": "2.6", "stroke-linecap": "round" }],
+    ["rect", { x: "16", y: "12.5", width: "8", height: "2.5", rx: "1", fill: "currentColor" }],
+  ],
+  sparkStrip: [
+    ["rect", { x: "3", y: "5", width: "34", height: "10", rx: "4", fill: "none", stroke: "currentColor", opacity: "0.48" }],
+    ["rect", { x: "7", y: "9", width: "7", height: "2.5", rx: "1", fill: "currentColor" }],
+    ["rect", { x: "19", y: "10", width: "2.5", height: "3", rx: "0.5", fill: "var(--accent)", opacity: "0.55" }],
+    ["rect", { x: "23", y: "8", width: "2.5", height: "5", rx: "0.5", fill: "var(--accent)", opacity: "0.75" }],
+    ["rect", { x: "27", y: "9.5", width: "2.5", height: "3.5", rx: "0.5", fill: "var(--accent)", opacity: "0.85" }],
+    ["rect", { x: "31", y: "7", width: "2.5", height: "6", rx: "0.5", fill: "var(--accent)" }],
+  ],
+  telemetryHud: [
+    ["path", { d: "M4 8V4h4M32 4h4v4M4 12v4h4M32 16h4v-4", fill: "none", stroke: "var(--accent)", "stroke-width": "1.6", "stroke-linecap": "round" }],
+    ["rect", { x: "9", y: "8", width: "10", height: "2", rx: "0.5", fill: "currentColor" }],
+    ["rect", { x: "9", y: "12", width: "22", height: "1.6", rx: "0.5", fill: "currentColor", opacity: "0.35" }],
+    ["circle", { cx: "30", cy: "9", r: "1.6", fill: "var(--accent)" }],
+  ],
+  metricCard: [
+    ["rect", { x: "5", y: "3", width: "30", height: "14", rx: "2.5", fill: "none", stroke: "currentColor", opacity: "0.55" }],
+    ["rect", { x: "9", y: "6.5", width: "10", height: "2", rx: "0.5", fill: "currentColor", opacity: "0.5" }],
+    ["rect", { x: "9", y: "10", width: "13", height: "3.5", rx: "0.5", fill: "var(--accent)" }],
+  ],
+  ringGauge: [
+    ["circle", { cx: "12", cy: "10", r: "6", fill: "none", stroke: "currentColor", "stroke-width": "2.2", opacity: "0.28" }],
+    ["path", { d: "M12 4 A6 6 0 1 1 6.8 13", fill: "none", stroke: "var(--accent)", "stroke-width": "2.2", "stroke-linecap": "round" }],
+    ["circle", { cx: "28", cy: "10", r: "6", fill: "none", stroke: "currentColor", "stroke-width": "2.2", opacity: "0.28" }],
+    ["path", { d: "M28 4 A6 6 0 0 1 34 10", fill: "none", stroke: "var(--accent)", "stroke-width": "2.2", "stroke-linecap": "round" }],
+  ],
+};
+
+function createStyleGlyph(style: WidgetStyle): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 40 20");
+  svg.setAttribute("class", "w-style-tile__svg");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [tag, attrs] of STYLE_GLYPHS[style]) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      node.setAttribute(k, v);
+    }
+    svg.appendChild(node);
+  }
+  return svg;
+}
+
+const STARTER_PRESETS: ReadonlyArray<{
+  key: I18nKey;
+  idStem: string;
+  style: WidgetStyle;
+  placement: WidgetPlacement;
+  pinTo?: WidgetPinTarget;
+}> = [
+  { key: "widgets.starter.minimalLine", idStem: "minimal-line", style: "minimalLine", placement: "bottomRail", pinTo: "composerTop" },
+  { key: "widgets.starter.dualBar", idStem: "dual-bar", style: "dualBar", placement: "topRight" },
+  { key: "widgets.starter.verticalRail", idStem: "side-rail", style: "verticalRail", placement: "middleRight", pinTo: "columnEdge" },
+  { key: "widgets.starter.arcGauge", idStem: "arc-gauge", style: "arcGauge", placement: "topRight" },
+];
+
+function createStarterWidget(
+  ctx: StudioContext,
+  preset?: (typeof STARTER_PRESETS)[number],
+): WidgetConfig {
   const taken = new Set(ctx.state.widgets.widgets.map((w) => w.id));
-  return {
-    id: makeSafeId("live-widget", taken),
-    name: "Status Strip",
+  const placement = preset?.placement ?? "topCenter";
+  const base: WidgetConfig = {
+    id: makeSafeId(preset?.idStem ?? "live-widget", taken),
+    name: preset ? ctx.tr(preset.key) : "Status Strip",
     enabled: true,
-    style: "glassPill",
-    placement: "topCenter",
+    style: preset?.style ?? "glassPill",
+    placement,
     surfaces: "chatColumn",
     opacity: 0.92,
     scale: 1,
@@ -384,6 +520,14 @@ function createStarterWidget(ctx: StudioContext): WidgetConfig {
     hideOnReducedMotion: false,
     metrics: [createDefaultMetric(ctx, [])],
   };
+  if (preset?.pinTo) {
+    const r = resolveWidgetCoordinates({
+      placement,
+      position: { ...resolveWidgetCoordinates({ placement }), pinTo: preset.pinTo },
+    });
+    base.position = { ...r, pinTo: preset.pinTo };
+  }
+  return base;
 }
 
 function initHeaderRowsForSource(src: ExternalDataSourceConfig): HeaderDraftRow[] {
@@ -1928,6 +2072,25 @@ export function renderWidgetsTab(container: HTMLElement, ctx: StudioContext): vo
     ctx.render();
   });
 
+  const widgetsActions = el("div", { className: "workspace-bar__group" });
+  for (const sp of STARTER_PRESETS) {
+    const chip = el(
+      "button",
+      { className: "btn btn--xs", attrs: { type: "button" } },
+      icon("plus", 10),
+      ctx.tr(sp.key),
+    );
+    chip.addEventListener("click", () => {
+      const created = createStarterWidget(ctx, sp);
+      editingWidgetId = created.id;
+      widgetDraft = created;
+      widgetIsNew = true;
+      ctx.render();
+    });
+    widgetsActions.appendChild(chip);
+  }
+  widgetsActions.appendChild(addWidgetBtn);
+
   widgetsCard.appendChild(
     el(
       "div",
@@ -1938,7 +2101,7 @@ export function renderWidgetsTab(container: HTMLElement, ctx: StudioContext): vo
         icon("activity", 14),
         el("h2", { className: "surface-card__title", text: ctx.tr("widgets.list.title") }),
       ),
-      addWidgetBtn,
+      widgetsActions,
     ),
   );
 
@@ -2107,6 +2270,7 @@ export function renderWidgetsTab(container: HTMLElement, ctx: StudioContext): vo
       onLiveDraftChange();
     });
 
+    let syncRailHint: () => void = () => {};
     const syncPositionPanel = (skipEl?: HTMLInputElement): void => {
       const r = resolveWidgetCoordinates(draft);
       placementSelect.value = draft.placement;
@@ -2130,6 +2294,7 @@ export function renderWidgetsTab(container: HTMLElement, ctx: StudioContext): vo
         chip.setAttribute("aria-pressed", String(active));
         chip.className = active ? "btn btn--subtle btn--xs" : "btn btn--xs";
       }
+      syncRailHint();
     };
     syncPosUI = () => syncPositionPanel();
     syncPositionPanel();
@@ -2171,6 +2336,76 @@ export function renderWidgetsTab(container: HTMLElement, ctx: StudioContext): vo
       ),
     );
 
+    // Visual grouped style picker (14 styles, zero innerHTML)
+    const styleTiles = new Map<WidgetStyle, HTMLButtonElement>();
+    const railHintBtn = el("button", {
+      className: "btn btn--subtle btn--xs",
+      text: ctx.tr("widgets.verticalRail.moveBtn"),
+      attrs: { type: "button" },
+    });
+    railHintBtn.addEventListener("click", () => {
+      draft.placement = "middleRight";
+      const r = resolveWidgetCoordinates({
+        placement: "middleRight",
+        position: { ...resolveWidgetCoordinates({ placement: "middleRight" }), pinTo: "columnEdge" },
+      });
+      draft.position = { ...r, pinTo: "columnEdge" };
+      syncPositionPanel();
+      syncRailHint();
+      onLiveDraftChange();
+    });
+    const railHint = el(
+      "div",
+      { className: "w-rail-hint" },
+      el("span", { text: ctx.tr("widgets.verticalRail.hint") }),
+      railHintBtn,
+    );
+    syncRailHint = (): void => {
+      railHint.hidden = !(
+        draft.style === "verticalRail" &&
+        draft.placement !== "middleLeft" &&
+        draft.placement !== "middleRight"
+      );
+    };
+
+    const stylePicker = el("div", { className: "w-style-picker" });
+    for (const grp of STYLE_GROUPS) {
+      const grid = el("div", { className: "w-style-grid", attrs: { role: "group" } });
+      for (const s of grp.styles) {
+        if (!WIDGET_STYLES.includes(s)) continue;
+        const label = ctx.tr(`widgets.style.${s}` as I18nKey);
+        const tile = el(
+          "button",
+          {
+            className: "w-style-tile",
+            attrs: { type: "button", title: label, "aria-pressed": String(draft.style === s) },
+          },
+          createStyleGlyph(s),
+          el("span", { className: "w-style-tile__lbl", text: label }),
+        );
+        tile.addEventListener("click", () => {
+          draft.style = s;
+          for (const [key, btn] of styleTiles) {
+            btn.setAttribute("aria-pressed", String(key === s));
+          }
+          syncRailHint();
+          onLiveDraftChange();
+        });
+        styleTiles.set(s, tile);
+        grid.appendChild(tile);
+      }
+      stylePicker.appendChild(
+        el(
+          "div",
+          { className: "w-style-group" },
+          el("span", { className: "w-style-group__title", text: ctx.tr(grp.labelKey) }),
+          grid,
+        ),
+      );
+    }
+    stylePicker.appendChild(railHint);
+    syncRailHint();
+
     tray.append(
       el(
         "div",
@@ -2192,18 +2427,6 @@ export function renderWidgetsTab(container: HTMLElement, ctx: StudioContext): vo
             onLiveDraftChange();
           },
         }),
-        selectField<WidgetStyle>({
-          label: ctx.tr("widgets.field.style"),
-          value: draft.style,
-          options: WIDGET_STYLES.map((s) => ({
-            value: s,
-            label: ctx.tr(`widgets.style.${s}` as I18nKey),
-          })),
-          onChange: (s) => {
-            draft.style = s;
-            onLiveDraftChange();
-          },
-        }),
         placementField,
         selectField<WidgetSurfaceTarget>({
           label: ctx.tr("widgets.field.surfaces"),
@@ -2218,6 +2441,7 @@ export function renderWidgetsTab(container: HTMLElement, ctx: StudioContext): vo
           },
         }),
       ),
+      stylePicker,
       posPanel,
       el(
         "div",

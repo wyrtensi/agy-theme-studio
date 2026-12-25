@@ -14,6 +14,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
 [![Presets](https://img.shields.io/badge/presets-21%20(15%20WebGL2%20%2B%206%20SVG)-818cf8?style=flat-square)](#визуальная-галерея)
 [![Effects](https://img.shields.io/badge/effects-19%20animations%20%7C%2021%20triggers-22d3ee?style=flat-square)](#маршрутизация-реакций-и-кросс-сессионные-сигналы)
+[![Widgets](https://img.shields.io/badge/widgets-14%20styles%20%7C%2012%20placements-38bdf8?style=flat-square)](#виджеты-и-внешние-источники-данных)
 [![Privacy](https://img.shields.io/badge/privacy-local--first%20%7C%20zero%20telemetry-0f172a?style=flat-square)](#приватность-и-безопасность)
 
 **[English (README.md)](README.md)** · **[Русский](README.ru.md)**
@@ -107,7 +108,7 @@ flowchart LR
   - Действия в 1 клик: **Pin to Session**, **Pin to Chat**, **Pin Dark+Light Pair**, **Lock Reactions** и живые индикаторы статусов на недавних сессиях.
 - **Свободное позиционирование и адаптивные виджеты:**
   - Интерактивный drag-and-drop холст с пунктирными направляющими `50%` X/Y, магнитной привязкой `4%` (`Alt` или тумблер `Snap`/`Free`) и макетом нижней панели ввода (`composer`).
-  - 4 стиля (`hairlineBar`, `glassPill`, `metricCard` с 12-точечным спарклайном, `ringGauge`), 12 позиций (сетка 3&times;3 + `topEdgeBar`, `bottomRail`, `custom`) и 4 цели `pinTo` (`columnEdge`, `headerBelow`, `composerTop`, `outerMargin`).
+  - **14 чисто векторных стилей** в 3-групповом **визуальном выборе стилей** (плюс 4 стартовых пресета в 1 клик: `Minimal Line`, `Dual Bars`, `Side Rail`, `Arc Gauge`), 12 позиций (сетка 3&times;3 + `topEdgeBar`, `bottomRail`, `custom`) и 4 цели `pinTo` (`columnEdge`, `headerBelow`, `composerTop`, `outerMargin`).
 
 ---
 
@@ -204,7 +205,15 @@ node scripts/bake-shaders.mjs
 
 ## Виджеты и внешние источники данных
 
-Виджеты отрисовываются поверх `chatColumn` и/или `home`, не затрагивая анимированные `.webp`-обои `chat`.
+Виджеты отрисовываются поверх `chatColumn` и/или `home`, не затрагивая анимированные `.webp`-обои `chat`. Во вкладке **Widgets** доступен 3-групповой **визуальный выбор стилей** (с SVG-силуэтами) и **4 стартовых виджета в 1 клик** (`Minimal Line`, `Dual Bars`, `Side Rail`, `Arc Gauge`).
+
+### 14 чисто векторных стилей виджетов
+
+| Группа | Стили | Описание |
+| :--- | :--- | :--- |
+| **Bars & Strips (5)** | `minimalLine`, `thinStrip`, `segmentedBar`, `dualBar`, `hairlineBar` | Тонкие линии без рамок, узкие полоски, 10-сегментные индикаторы, двойные бары и тонкая панель над вводом. |
+| **Compact & Rails (4)** | `microDot`, `floatingText`, `verticalRail`, `glassPill` | Компактные точки, текст с контурным ореолом, вертикальные боковые рейлы и матовые стеклянные пилюли. |
+| **Gauges & HUD (5)** | `arcGauge`, `sparkStrip`, `telemetryHud`, `metricCard`, `ringGauge` | Дуговые шкалы 180°, полосы со спарклайном, HUD с угловыми скобами, карточки метрик и кольцевые индикаторы. |
 
 - **Сетка 3&times;3:** `topLeft`, `topCenter`, `topRight`, `middleLeft`, `center`, `middleRight`, `bottomLeft`, `bottomCenter`, `bottomRight`
 - **Полосы у краёв:** `topEdgeBar`, `bottomRail`

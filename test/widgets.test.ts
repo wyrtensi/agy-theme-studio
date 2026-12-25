@@ -145,9 +145,10 @@ describe("Adaptive live SVG widgets engine", () => {
     assert.equal(resolveMetricAccent(lowerMetric, 95, recipe).level, "crit");
   });
 
-  it("renders all 4 styles and all 12 placements as valid root-viewBox-less aspect-safe SVG", () => {
+  it("renders all 14 styles and all 12 placements as valid root-viewBox-less aspect-safe SVG on dark & light themes", () => {
     const darkRecipe = getBuiltInPreset("deep-indigo")!;
     const lightRecipe = getBuiltInPreset("alabaster-daylight")!;
+    assert.equal(WIDGET_STYLES.length, 14);
     assert.equal(WIDGET_PLACEMENTS.length, 12);
 
     for (const style of WIDGET_STYLES) {
@@ -169,42 +170,111 @@ describe("Adaptive live SVG widgets engine", () => {
               }
             : {}),
         });
-        const overlay = renderWidgetsOverlay({
-          recipe: style === "ringGauge" ? lightRecipe : darkRecipe,
-          surface: "chatColumn",
-          widgets: [widget],
-          snapshots: sampleSnapshots,
-        });
+        for (const recipe of [darkRecipe, lightRecipe]) {
+          const overlay = renderWidgetsOverlay({
+            recipe,
+            surface: "chatColumn",
+            widgets: [widget],
+            snapshots: sampleSnapshots,
+          });
 
-        assert.ok(overlay.body.includes('class="ts-widgets-layer"'));
-        assert.ok(overlay.body.includes(`data-widget-style="${style}"`));
-        assert.ok(overlay.body.includes(`data-widget-placement="${placement}"`));
-        assert.ok(overlay.body.includes('overflow="visible"'));
+          assert.ok(overlay.body.includes('class="ts-widgets-layer"'));
+          assert.ok(overlay.body.includes(`data-widget-style="${style}"`));
+          assert.ok(overlay.body.includes(`data-widget-placement="${placement}"`));
+          assert.ok(overlay.body.includes('overflow="visible"'));
+          assert.ok(overlay.css.includes(".ts-widgets-layer text { font-family:"));
+          assert.equal(overlay.body.includes("font-family="), false);
+          assert.equal(overlay.body.includes("feGaussianBlur"), false);
 
-        const compiled = compileSurfaceSvg(
-          darkRecipe,
-          "chatColumn",
-          undefined,
-          overlay,
-        );
-        const valid = validateSvgXml(compiled.svg);
-        assert.equal(
-          valid.ok,
-          true,
-          `SVG failed for ${style}/${placement}: ${valid.errors.join("; ")}`,
-        );
-        assert.equal(compiled.svg.includes("viewBox="), false);
+          const compiled = compileSurfaceSvg(
+            recipe,
+            "chatColumn",
+            undefined,
+            overlay,
+          );
+          const valid = validateSvgXml(compiled.svg);
+          assert.equal(
+            valid.ok,
+            true,
+            `SVG failed for ${style}/${placement}/${recipe.mode}: ${valid.errors.join("; ")}`,
+          );
+          assert.equal(compiled.svg.includes("viewBox="), false);
+        }
       }
     }
 
-    // Verify metricCard renders 12-bar sparkline
-    const cardOverlay = renderWidgetsOverlay({
+    // Verify metricCard and sparkStrip render sparkline bars
+    for (const style of ["metricCard", "sparkStrip"] as const) {
+      const overlay = renderWidgetsOverlay({
+        recipe: darkRecipe,
+        surface: "chatColumn",
+        widgets: [makeSampleWidget({ style })],
+        snapshots: sampleSnapshots,
+      });
+      assert.ok(overlay.body.includes('class="ts-widget-sparkline"'));
+    }
+
+    // Verify sparkStrip falls back cleanly when history is empty
+    const emptyHistOverlay = renderWidgetsOverlay({
       recipe: darkRecipe,
       surface: "chatColumn",
-      widgets: [makeSampleWidget({ style: "metricCard" })],
-      snapshots: sampleSnapshots,
+      widgets: [makeSampleWidget({ style: "sparkStrip" })],
+      snapshots: {
+        "src-1": {
+          sourceId: "src-1",
+          updatedAt: 1000,
+          status: "ok",
+          values: { remaining: 64, rps: 120 },
+          history: {},
+        },
+      },
     });
-    assert.ok(cardOverlay.body.includes('class="ts-widget-sparkline"'));
+    assert.equal(emptyHistOverlay.body.includes('class="ts-widget-sparkline"'), false);
+    assert.equal(
+      validateSvgXml(compileSurfaceSvg(darkRecipe, "chatColumn", undefined, emptyHistOverlay).svg).ok,
+      true,
+    );
+
+    // Verify strict XML escaping on EVERY one of the 14 styles
+    const evilSnaps: Record<string, WidgetRuntimeDatum> = {
+      "src-evil": {
+        sourceId: "src-evil",
+        updatedAt: 1000,
+        status: "ok",
+        values: {
+          val: `<script>evil()</script> & "42"`,
+          sub: `]]> <foreignObject>bad</foreignObject>`,
+        },
+        history: { val: [10, 20, 30] },
+      },
+    };
+    for (const style of WIDGET_STYLES) {
+      const evilWidget = makeSampleWidget({
+        style,
+        name: `<script>alert("xss")</script> & "HUD"`,
+        metrics: [
+          {
+            id: "xss-m",
+            label: `<img src=x onerror=alert(1)> & 'a'`,
+            sourceId: "src-evil",
+            valueKey: "val",
+            subtitleKey: "sub",
+            unit: "<svg>",
+            showSparkline: true,
+          },
+        ],
+      });
+      const overlay = renderWidgetsOverlay({
+        recipe: darkRecipe,
+        surface: "chatColumn",
+        widgets: [evilWidget],
+        snapshots: evilSnaps,
+      });
+      const compiled = compileSurfaceSvg(darkRecipe, "chatColumn", undefined, overlay);
+      assert.equal(validateSvgXml(compiled.svg).ok, true, `XSS XML failed for ${style}`);
+      assert.equal(compiled.svg.includes("<script>"), false);
+      assert.equal(compiled.svg.includes("<foreignObject>"), false);
+    }
   });
 
   it("resolveWidgetCoordinates maps all 9 anchor grid presets, pinTo targets, custom free coordinates, and NaN/out-of-range clamping", () => {

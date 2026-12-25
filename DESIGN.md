@@ -538,7 +538,12 @@ Theme Studio renders cleanly from `380px` (`aux_pane`) to `1440px` (`wide pane`)
 - **Interactive 3x3 Anchor Snap Grid**: `TL`, `TC`, `TR`, `ML`, `C`, `MR`, `BL`, `BC`, `BR` plus quick chips for `Top Edge Bar`, `Bottom Rail`, and `Free (Custom)` (`12` placements total).
 - **Pin Target (`pinTo`)**: `Column Edge` (`columnEdge`), `Below Header` (`headerBelow`), `Above Composer` (`composerTop`), `Outer Margin` (`outerMargin`).
 - **Fine-Tune Numeric Controls** (NaN/clamp guarded, `tabular-nums`, 100% XSS-safe `el()` builders): `X %` (`0–100`), `Y %` (`0–100`), `Offset X` / `Offset Y` (`-400..400 px`), `Pivot X` (`Left / Center / Right`), `Pivot Y` (`Top / Center / Bottom`), and `Reset Position`.
-- **Widget Styles & Data Privacy**: `hairlineBar`, `glassPill`, `metricCard` (with 12-bar sparkline history), `ringGauge`. All widget configs, headers, and pushed values stay exclusively in `${PLUGIN_DATA}/widgets.json` with request header values redacted in UI/MCP outputs.
+- **14 Widget Styles (3-Group Visual Style Picker + 4 Starters)**:
+  - **Bars & Strips (5):** `minimalLine`, `thinStrip`, `segmentedBar`, `dualBar`, `hairlineBar`.
+  - **Compact & Rails (4):** `microDot`, `floatingText`, `verticalRail` (with 1-click right-edge snap hint), `glassPill`.
+  - **Gauges & HUD (5):** `arcGauge`, `sparkStrip`, `telemetryHud`, `metricCard` (with 12-bar sparkline history), `ringGauge`.
+  - 4 quick 1-click starter chips beside `+ Add Widget`: `Minimal Line`, `Dual Bars`, `Side Rail`, `Arc Gauge`.
+  - Pure-vector aspect-safe SVG with hoisted `.ts-widgets-layer text` `font-family` and zero blur filters. All widget configs, headers, and pushed values stay exclusively in `${PLUGIN_DATA}/widgets.json` with request header values redacted in UI/MCP outputs.
 
 ---
 
@@ -766,4 +771,4 @@ Replaces raw browser checkboxes for all boolean state toggles (Watcher, Surface 
 | `src/ui/tabs/reactions.ts` | Live `132px` pulse stage + Quick Showcase pills incl. 6 new pure-vector edge/perimeter effects; Reaction Scope Banner; `All (21) / Enabled` filter; hairline event timeline with `Cross-Session Signals` group. |
 | `src/ui/tabs/palette.ts` | Flat hairline `.swatch-row` grid (`Core` + `Surfaces` open, `Strong` + `Syntax (18)` collapsible with 18-dot preview ribbon); sticky Mock IDE + segmented WCAG AA health bar + `All / Issues Only` filter + `Auto-Fix` CTA. |
 | `src/ui/tabs/pins.ts` | Unified Context + Watcher `.switch` strip + 1-click Quick Pin ribbon; **Reaction Scope & Cross-Session Signals** panel; **Live & Recent Sessions** list (`Pin Theme`, `Pin Pair`, `Lock Reactions`, live status dots); 4-tier precedence ladder (`Chat > Session > Project > Global`). |
-| `src/ui/tabs/widgets.ts` | Interactive drag-and-drop preview stage with `Snap`/`Free` (`Alt`) toggle, dashed `50%` X/Y guides, mock composer bar, 3x3 anchor snap grid, 12 placements, 4 `pinTo` targets, numeric fine-tune controls, and local data source editor with redacted headers. |
+| `src/ui/tabs/widgets.ts` | Interactive drag-and-drop preview stage with `Snap`/`Free` (`Alt`) toggle, dashed `50%` X/Y guides, mock composer bar, 3-group Visual Style Picker (14 pure-vector styles with inline SVG silhouettes), 4 quick starter chips, `verticalRail` snap hint, 3x3 anchor snap grid, 12 placements, 4 `pinTo` targets, and numeric fine-tune controls. |

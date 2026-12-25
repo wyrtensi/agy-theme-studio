@@ -669,7 +669,7 @@ function renderHairlineBarWidget(
           `<g transform="translate(${num(-fullBadgeW * scale - 12)} ${num(badgeFullDy)}) scale(${num(scale, 3)})">` +
             `<rect class="${cls}-rim" x="0" y="0" width="${num(fullBadgeW)}" height="20" rx="10" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${harmonyColor ?? palette.borderStroke}" stroke-opacity="0.72" stroke-width="1"/>` +
             `<circle class="${cls}-dot" cx="10" cy="10" r="3" fill="${leadColor}"/>` +
-            `<text x="19" y="13.5" font-family="${FONT_STACK}" font-size="10.5" font-weight="600" fill="${palette.fg}">${fullLabelMarkup}</text>` +
+            `<text x="19" y="13.5" font-size="10.5" font-weight="600" fill="${palette.fg}">${fullLabelMarkup}</text>` +
           `</g>` +
         `</svg>` +
       `</g>` +
@@ -679,7 +679,7 @@ function renderHairlineBarWidget(
           `<g transform="translate(${num(-compactBadgeW * scale - 10)} ${num(badgeCompactDy)}) scale(${num(scale, 3)})">` +
             `<rect x="0" y="0" width="${num(compactBadgeW)}" height="18" rx="9" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${palette.borderStroke}" stroke-opacity="0.65" stroke-width="1"/>` +
             `<circle class="${cls}-dot" cx="9" cy="9" r="2.5" fill="${leadColor}"/>` +
-            `<text x="17" y="12.5" font-family="${FONT_STACK}" font-size="10" font-weight="600" fill="${palette.fg}">${compactLabel}</text>` +
+            `<text x="17" y="12.5" font-size="10" font-weight="600" fill="${palette.fg}">${compactLabel}</text>` +
           `</g>` +
         `</svg>` +
       `</g>` +
@@ -707,8 +707,8 @@ function renderHairlineBarWidget(
       const lbl = escapeXml(truncateText(row.binding.label, 8));
       const val = escapeXml(row.displayValue);
       return (
-        `<text x="${num(x)}" y="12" font-family="${FONT_STACK}" font-size="9.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
-        `<text x="${num(x + segW)}" y="12" text-anchor="end" font-family="${FONT_STACK}" font-size="10.5" font-weight="600" fill="${palette.fg}">${val}</text>` +
+        `<text x="${num(x)}" y="12" font-size="9.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
+        `<text x="${num(x + segW)}" y="12" text-anchor="end" font-size="10.5" font-weight="600" fill="${palette.fg}">${val}</text>` +
         `<rect x="${num(x)}" y="18" width="${num(segW)}" height="3" rx="1.5" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
         `<rect x="${num(x)}" y="18" width="${num(fillW)}" height="3" rx="1.5" fill="${row.accent.color}"/>`
       );
@@ -721,7 +721,7 @@ function renderHairlineBarWidget(
       const fillW = clamp(row.accent.ratio ?? 1, 0.05, 1) * 72;
       const val = escapeXml(row.displayValue);
       return (
-        `<text x="${num(x)}" y="11" font-family="${FONT_STACK}" font-size="10" font-weight="600" fill="${palette.fg}">${val}</text>` +
+        `<text x="${num(x)}" y="11" font-size="10" font-weight="600" fill="${palette.fg}">${val}</text>` +
         `<rect x="${num(x)}" y="15" width="72" height="2.5" rx="1.25" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
         `<rect x="${num(x)}" y="15" width="${num(fillW)}" height="2.5" rx="1.25" fill="${row.accent.color}"/>`
       );
@@ -811,10 +811,10 @@ function renderGlassPillWidget(
 
       return (
         divider +
-        `<text x="${num(x)}" y="14" font-family="${FONT_STACK}" font-size="9.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
-        `<text x="${num(x + segW)}" y="14" text-anchor="end" font-family="${FONT_STACK}" font-size="11" font-weight="650" fill="${palette.fg}">${val}</text>` +
+        `<text x="${num(x)}" y="14" font-size="9.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
+        `<text x="${num(x + segW)}" y="14" text-anchor="end" font-size="11" font-weight="650" fill="${palette.fg}">${val}</text>` +
         (sub
-          ? `<text x="${num(x + segW)}" y="24" text-anchor="end" font-family="${FONT_STACK}" font-size="8.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${sub}</text>`
+          ? `<text x="${num(x + segW)}" y="24" text-anchor="end" font-size="8.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${sub}</text>`
           : "") +
         `<rect x="${num(x)}" y="27" width="${num(segW)}" height="2.5" rx="1.25" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
         `<rect x="${num(x)}" y="27" width="${num(fillW)}" height="2.5" rx="1.25" fill="${row.accent.color}"/>`
@@ -829,8 +829,8 @@ function renderGlassPillWidget(
       const lbl = escapeXml(truncateText(row.binding.label, 5));
       const fillW = clamp(row.accent.ratio ?? 1, 0.05, 1) * compactSegW;
       return (
-        `<text x="${num(x)}" y="13.5" font-family="${FONT_STACK}" font-size="9" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
-        `<text x="${num(x + compactSegW)}" y="13.5" text-anchor="end" font-family="${FONT_STACK}" font-size="10.5" font-weight="650" fill="${palette.fg}">${val}</text>` +
+        `<text x="${num(x)}" y="13.5" font-size="9" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
+        `<text x="${num(x + compactSegW)}" y="13.5" text-anchor="end" font-size="10.5" font-weight="650" fill="${palette.fg}">${val}</text>` +
         `<rect x="${num(x)}" y="19" width="${num(compactSegW)}" height="2" rx="1" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
         `<rect x="${num(x)}" y="19" width="${num(fillW)}" height="2" rx="1" fill="${row.accent.color}"/>`
       );
@@ -842,7 +842,7 @@ function renderGlassPillWidget(
       const x = 18 + mIdx * 46;
       const val = escapeXml(truncateText(row.displayValue, 6));
       return (
-        `<text x="${num(x)}" y="12.5" font-family="${FONT_STACK}" font-size="9.5" font-weight="600" fill="${palette.fg}">${val}</text>`
+        `<text x="${num(x)}" y="12.5" font-size="9.5" font-weight="600" fill="${palette.fg}">${val}</text>`
       );
     })
     .join("");
@@ -899,15 +899,15 @@ function renderMetricCardWidget(
     const fillW = clamp(row.accent.ratio ?? 1, 0.04, 1) * innerW;
 
     fullRowMarkup.push(
-      `<text x="${padX}" y="${num(rowY + 11)}" font-family="${FONT_STACK}" font-size="10" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
-      `<text x="${cardW - padX}" y="${num(rowY + 11)}" text-anchor="end" font-family="${FONT_STACK}" font-size="11.5" font-weight="650" fill="${palette.fg}">${val}</text>` +
+      `<text x="${padX}" y="${num(rowY + 11)}" font-size="10" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
+      `<text x="${cardW - padX}" y="${num(rowY + 11)}" text-anchor="end" font-size="11.5" font-weight="650" fill="${palette.fg}">${val}</text>` +
       `<rect x="${padX}" y="${num(rowY + 16)}" width="${innerW}" height="4" rx="2" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
       `<rect x="${padX}" y="${num(rowY + 16)}" width="${num(fillW)}" height="4" rx="2" fill="${row.accent.color}"/>`,
     );
 
     if (hasSub) {
       fullRowMarkup.push(
-        `<text x="${padX}" y="${num(rowY + 30)}" font-family="${FONT_STACK}" font-size="8.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${sub}</text>`,
+        `<text x="${padX}" y="${num(rowY + 30)}" font-size="8.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${sub}</text>`,
       );
     }
 
@@ -940,8 +940,8 @@ function renderMetricCardWidget(
       const val = escapeXml(row.displayValue);
       const fillW = clamp(row.accent.ratio ?? 1, 0.04, 1) * (compactW - 20);
       return (
-        `<text x="10" y="${num(y + 8)}" font-family="${FONT_STACK}" font-size="9.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
-        `<text x="${compactW - 10}" y="${num(y + 8)}" text-anchor="end" font-family="${FONT_STACK}" font-size="10" font-weight="650" fill="${palette.fg}">${val}</text>` +
+        `<text x="10" y="${num(y + 8)}" font-size="9.5" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
+        `<text x="${compactW - 10}" y="${num(y + 8)}" text-anchor="end" font-size="10" font-weight="650" fill="${palette.fg}">${val}</text>` +
         `<rect x="10" y="${num(y + 12)}" width="${compactW - 20}" height="2.5" rx="1.25" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
         `<rect x="10" y="${num(y + 12)}" width="${num(fillW)}" height="2.5" rx="1.25" fill="${row.accent.color}"/>`
       );
@@ -952,7 +952,7 @@ function renderMetricCardWidget(
     .map((row, mIdx) => {
       const x = 14 + mIdx * 42;
       const val = escapeXml(truncateText(row.displayValue, 6));
-      return `<text x="${num(x)}" y="11.5" font-family="${FONT_STACK}" font-size="9" font-weight="600" fill="${palette.fg}">${val}</text>`;
+      return `<text x="${num(x)}" y="11.5" font-size="9" font-weight="600" fill="${palette.fg}">${val}</text>`;
     })
     .join("");
 
@@ -964,7 +964,7 @@ function renderMetricCardWidget(
     `<g class="${cls}-full">${fullAnchor.open}` +
       `<rect class="${cls}-rim" x="0" y="0" width="${cardW}" height="${num(fullH)}" rx="10" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${rimStroke}" stroke-opacity="0.78" stroke-width="1"/>` +
       `<circle class="${cls}-dot" cx="14" cy="13" r="3" fill="${leadColor}"/>` +
-      `<text x="23" y="16" font-family="${FONT_STACK}" font-size="10" font-weight="650" fill="${palette.fg}">${title}</text>` +
+      `<text x="23" y="16" font-size="10" font-weight="650" fill="${palette.fg}">${title}</text>` +
       `<line x1="${padX}" y1="${headerH}" x2="${cardW - padX}" y2="${headerH}" stroke="${palette.borderStroke}" stroke-opacity="0.5" stroke-width="1"/>` +
       fullRowMarkup.join("") +
     `${fullAnchor.close}</g>` +
@@ -1032,10 +1032,10 @@ function renderRingGaugeWidget(
       return (
         `<circle cx="${num(cx)}" cy="${cy}" r="${rFull}" fill="none" stroke="${palette.trackFill}" stroke-opacity="0.15" stroke-width="3.2"/>` +
         `<circle cx="${num(cx)}" cy="${cy}" r="${rFull}" fill="none" stroke="${row.accent.color}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="${num(circFull)}" stroke-dashoffset="${num(dashOffset)}" transform="rotate(-90 ${num(cx)} ${cy})" filter="url(#${haloId})"/>` +
-        `<text x="${num(cx)}" y="${cy + 3.5}" text-anchor="middle" font-family="${FONT_STACK}" font-size="9.5" font-weight="650" fill="${palette.fg}">${val}</text>` +
-        `<text x="${num(cx)}" y="61" text-anchor="middle" font-family="${FONT_STACK}" font-size="9" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
+        `<text x="${num(cx)}" y="${cy + 3.5}" text-anchor="middle" font-size="9.5" font-weight="650" fill="${palette.fg}">${val}</text>` +
+        `<text x="${num(cx)}" y="61" text-anchor="middle" font-size="9" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
         (sub
-          ? `<text x="${num(cx)}" y="73" text-anchor="middle" font-family="${FONT_STACK}" font-size="8" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${sub}</text>`
+          ? `<text x="${num(cx)}" y="73" text-anchor="middle" font-size="8" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${sub}</text>`
           : "")
       );
     })
@@ -1051,7 +1051,7 @@ function renderRingGaugeWidget(
       return (
         `<circle cx="${num(cx)}" cy="${cy}" r="${rCompact}" fill="none" stroke="${palette.trackFill}" stroke-opacity="0.16" stroke-width="2.5"/>` +
         `<circle cx="${num(cx)}" cy="${cy}" r="${rCompact}" fill="none" stroke="${row.accent.color}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${num(circCompact)}" stroke-dashoffset="${num(dashOffset)}" transform="rotate(-90 ${num(cx)} ${cy})"/>` +
-        `<text x="${num(cx)}" y="${cy + 3}" text-anchor="middle" font-family="${FONT_STACK}" font-size="8.5" font-weight="650" fill="${palette.fg}">${val}</text>`
+        `<text x="${num(cx)}" y="${cy + 3}" text-anchor="middle" font-size="8.5" font-weight="650" fill="${palette.fg}">${val}</text>`
       );
     })
     .join("");
@@ -1062,7 +1062,7 @@ function renderRingGaugeWidget(
       const val = escapeXml(truncateText(row.displayValue, 5));
       return (
         `<circle cx="${num(x - 4)}" cy="9" r="2.2" fill="${row.accent.color}"/>` +
-        `<text x="${num(x + 1)}" y="12" font-family="${FONT_STACK}" font-size="8.5" font-weight="600" fill="${palette.fg}">${val}</text>`
+        `<text x="${num(x + 1)}" y="12" font-size="8.5" font-weight="600" fill="${palette.fg}">${val}</text>`
       );
     })
     .join("");
@@ -1087,6 +1087,618 @@ function renderRingGaugeWidget(
     `${minAnchor.close}</g>`;
 
   return { defs, body, nextStackStep: fullAnchor.nextStackStep };
+}
+
+function renderEdgeAwareBar(
+  widget: WidgetConfig,
+  coords: ResolvedWidgetCoordinates,
+  rows: readonly ResolvedMetricRow[],
+  palette: PaletteTokens,
+  cls: string,
+  harmonyColor: string | null,
+  stackOffsetY: number,
+  barH: number,
+  floatingSegW: number,
+  kind: "minimalLine" | "thinStrip" | "segmentedBar",
+): { defs: string; body: string; nextStackStep: number } {
+  const scale = clamp(widget.scale, 0.75, 1.4);
+  const isFullEdge =
+    widget.placement === "topEdgeBar" || widget.placement === "bottomRail";
+  const rimStroke = harmonyColor ?? palette.borderStroke;
+  const leadColor = harmonyColor ?? rows[0].accent.color;
+  const fillRatio = (row: ResolvedMetricRow) => clamp(row.accent.ratio ?? 1, 0.04, 1);
+
+  if (isFullEdge) {
+    const isBottom = coords.anchorY === "bottom";
+    const railOffsetY =
+      widget.position !== undefined
+        ? widget.position.pinTo === "columnEdge" &&
+          (!Number.isFinite(widget.position.offsetY) || widget.position.offsetY === 0)
+          ? 0
+          : coords.offsetY
+        : 0;
+    const totalH = kind === "thinStrip" ? 18 : kind === "segmentedBar" ? 10 : barH;
+    const barY = `${num(coords.yPct)}%`;
+    const barDy = isBottom
+      ? railOffsetY - totalH - stackOffsetY
+      : railOffsetY + stackOffsetY;
+    const segWidthPct = 100 / rows.length;
+
+    const fullSegments = rows
+      .map((row, mIdx) => {
+        const xPct = mIdx * segWidthPct;
+        const r = fillRatio(row);
+        if (kind === "minimalLine") {
+          return (
+            `<rect x="${num(xPct)}%" y="0" width="${num(segWidthPct)}%" height="${barH}" fill="${palette.trackFill}" fill-opacity="0.14"/>` +
+            `<rect class="${cls}-rim" x="${num(xPct)}%" y="0" width="${num(r * segWidthPct)}%" height="${barH}" fill="${row.accent.color}"/>`
+          );
+        }
+        if (kind === "segmentedBar") {
+          const blocks = 10;
+          const lit = Math.max(1, Math.round(r * blocks));
+          const stepPct = (segWidthPct - 0.8) / blocks;
+          const out: string[] = [];
+          for (let b = 0; b < blocks; b += 1) {
+            out.push(
+              `<rect x="${num(xPct + 0.4 + b * stepPct)}%" y="2" width="${num(Math.max(0.4, stepPct - 0.25))}%" height="6" rx="1.5" fill="${b < lit ? row.accent.color : palette.trackFill}" fill-opacity="${b < lit ? "0.95" : "0.16"}"/>`,
+            );
+          }
+          return out.join("");
+        }
+        // thinStrip
+        return (
+          `<rect x="${num(xPct)}%" y="0" width="${num(segWidthPct)}%" height="18" fill="${palette.plateFill}" fill-opacity="${palette.isLight ? "0.82" : "0.72"}"/>` +
+          `<rect class="${cls}-rim" x="${num(xPct)}%" y="15" width="${num(r * segWidthPct)}%" height="3" fill="${row.accent.color}"/>`
+        );
+      })
+      .join("");
+
+    const labelItems = rows.map((row) =>
+      `${truncateText(row.binding.label, 10)} ${row.displayValue}`,
+    );
+    const labelText = escapeXml(labelItems.join("  |  "));
+    const compactText = escapeXml(rows.map((r) => r.displayValue).join(" · "));
+    const fullBadgeW = clamp(labelItems.join("  |  ").length * 5.8 + 20, 68, 420);
+    const compactBadgeW = clamp(rows.map((r) => r.displayValue).join(" · ").length * 5.8 + 16, 48, 220);
+    const fullBadgeDy =
+      kind === "thinStrip"
+        ? barDy
+        : isBottom
+          ? barDy - 18
+          : barDy + totalH + 3;
+
+    const badgeMarkup = (text: string, w: number, h: number, dy: number) =>
+      `<svg x="100%" y="${barY}" overflow="visible">` +
+      `<g transform="translate(${num(-w * scale - 10)} ${num(dy)}) scale(${num(scale, 3)})">` +
+      `<text x="${num(w - 6)}" y="${num(h - 5)}" text-anchor="end" font-size="10" font-weight="600" fill="${palette.fg}" stroke="${palette.plateFill}" stroke-opacity="0.72" stroke-width="2.4" paint-order="stroke">${text}</text>` +
+      `</g></svg>`;
+
+    const body =
+      `<g class="${cls}-full">` +
+      `<svg x="0%" y="${barY}" width="100%" height="${totalH}" overflow="visible"><g transform="translate(0 ${num(barDy)})">${fullSegments}</g></svg>` +
+      badgeMarkup(labelText, fullBadgeW, kind === "thinStrip" ? 18 : 16, fullBadgeDy) +
+      `</g>` +
+      `<g class="${cls}-compact">` +
+      `<svg x="0%" y="${barY}" width="100%" height="${totalH}" overflow="visible"><g transform="translate(0 ${num(barDy)})">${fullSegments}</g></svg>` +
+      badgeMarkup(compactText, compactBadgeW, kind === "thinStrip" ? 18 : 16, fullBadgeDy) +
+      `</g>` +
+      `<g class="${cls}-minimal">` +
+      `<svg x="0%" y="${barY}" width="100%" height="${totalH}" overflow="visible"><g transform="translate(0 ${num(barDy)})">${fullSegments}</g></svg>` +
+      `</g>`;
+
+    return { defs: "", body, nextStackStep: (totalH + (kind === "thinStrip" ? 6 : 16)) * scale };
+  }
+
+  // Floating anchored mode (works at any of the 9 anchors or custom coords)
+  const gap = 10;
+  const fullW = rows.length * floatingSegW + (rows.length - 1) * gap + (kind === "thinStrip" ? 16 : 0);
+  const fullH = kind === "thinStrip" ? 18 : kind === "segmentedBar" ? 16 : 14;
+  const compactSegW = kind === "minimalLine" ? 84 : 78;
+  const compactW = rows.length * compactSegW + (rows.length - 1) * 8 + (kind === "thinStrip" ? 12 : 0);
+  const compactH = kind === "thinStrip" ? 16 : 10;
+  const minW = rows.length * 44 + (rows.length - 1) * 6;
+  const minH = kind === "segmentedBar" ? 8 : 5;
+
+  const drawSeg = (row: ResolvedMetricRow, x: number, w: number, tier: "full" | "compact" | "minimal"): string => {
+    const r = fillRatio(row);
+    const val = escapeXml(row.displayValue);
+    const lbl = escapeXml(truncateText(row.binding.label, 8));
+    if (kind === "minimalLine") {
+      if (tier === "full") {
+        const trackW = Math.max(40, w - 38);
+        return (
+          `<rect x="${num(x)}" y="5.2" width="${num(trackW)}" height="3.5" rx="1.75" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
+          `<rect class="${cls}-rim" x="${num(x)}" y="5.2" width="${num(r * trackW)}" height="3.5" rx="1.75" fill="${row.accent.color}"/>` +
+          `<text x="${num(x + w)}" y="10.2" text-anchor="end" font-size="9.5" font-weight="600" fill="${palette.fg}" stroke="${palette.plateFill}" stroke-opacity="0.65" stroke-width="2" paint-order="stroke">${val}</text>`
+        );
+      }
+      const barYPos = tier === "compact" ? 3.2 : 0.75;
+      return (
+        `<rect x="${num(x)}" y="${barYPos}" width="${num(w)}" height="3.5" rx="1.75" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
+        `<rect class="${cls}-rim" x="${num(x)}" y="${barYPos}" width="${num(r * w)}" height="3.5" rx="1.75" fill="${row.accent.color}"/>`
+      );
+    }
+    if (kind === "segmentedBar") {
+      const blocks = 10;
+      const lit = Math.max(1, Math.round(r * blocks));
+      const areaW = tier === "full" ? Math.max(44, w - 38) : w;
+      const blockGap = 2;
+      const blockW = Math.max(2, (areaW - blockGap * (blocks - 1)) / blocks);
+      const by = tier === "full" ? 4 : 1;
+      const bh = tier === "minimal" ? 6 : 8;
+      let segs = "";
+      for (let b = 0; b < blocks; b += 1) {
+        segs += `<rect x="${num(x + b * (blockW + blockGap))}" y="${by}" width="${num(blockW)}" height="${bh}" rx="1.5" fill="${b < lit ? row.accent.color : palette.trackFill}" fill-opacity="${b < lit ? "0.95" : "0.18"}"/>`;
+      }
+      if (tier === "full") {
+        segs += `<text x="${num(x + w)}" y="11.5" text-anchor="end" font-size="10" font-weight="650" fill="${palette.fg}" stroke="${palette.plateFill}" stroke-opacity="0.65" stroke-width="2" paint-order="stroke">${val}</text>`;
+      }
+      return segs;
+    }
+    // thinStrip
+    if (tier === "full") {
+      const barX = x + 50;
+      const barW = Math.max(26, w - 88);
+      return (
+        `<text x="${num(x)}" y="12.2" font-size="9.5" font-weight="550" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${lbl}</text>` +
+        `<rect x="${num(barX)}" y="7.5" width="${num(barW)}" height="3.5" rx="1.75" fill="${palette.trackFill}" fill-opacity="0.18"/>` +
+        `<rect x="${num(barX)}" y="7.5" width="${num(r * barW)}" height="3.5" rx="1.75" fill="${row.accent.color}"/>` +
+        `<text x="${num(x + w)}" y="12.2" text-anchor="end" font-size="9.5" font-weight="650" fill="${palette.fg}">${val}</text>`
+      );
+    }
+    if (tier === "compact") {
+      const barW = Math.max(22, w - 34);
+      return (
+        `<rect x="${num(x)}" y="6.5" width="${num(barW)}" height="3" rx="1.5" fill="${palette.trackFill}" fill-opacity="0.18"/>` +
+        `<rect x="${num(x)}" y="6.5" width="${num(r * barW)}" height="3" rx="1.5" fill="${row.accent.color}"/>` +
+        `<text x="${num(x + w)}" y="11.2" text-anchor="end" font-size="9" font-weight="650" fill="${palette.fg}">${val}</text>`
+      );
+    }
+    return (
+      `<rect x="${num(x)}" y="1" width="${num(w)}" height="3" rx="1.5" fill="${palette.trackFill}" fill-opacity="0.18"/>` +
+      `<rect x="${num(x)}" y="1" width="${num(r * w)}" height="3" rx="1.5" fill="${row.accent.color}"/>`
+    );
+  };
+
+  const fullA = anchorOpenTag(coords, fullW, fullH, scale, stackOffsetY);
+  const compA = anchorOpenTag(coords, compactW, compactH, scale, stackOffsetY);
+  const minA = anchorOpenTag(coords, minW, minH, scale, stackOffsetY);
+  const padL = kind === "thinStrip" ? 8 : 0;
+  const cPadL = kind === "thinStrip" ? 6 : 0;
+
+  const stripPlate = (w: number, h: number) =>
+    kind === "thinStrip"
+      ? `<rect class="${cls}-rim" x="0" y="0" width="${num(w)}" height="${h}" rx="${num(h / 2)}" fill="${palette.plateFill}" fill-opacity="${palette.isLight ? "0.84" : "0.76"}" stroke="${rimStroke}" stroke-opacity="0.55" stroke-width="0.8"/>` +
+        `<circle class="${cls}-dot" cx="0" cy="0" r="0" fill="${leadColor}" opacity="0"/>`
+      : "";
+
+  const body =
+    `<g class="${cls}-full">${fullA.open}${stripPlate(fullW, fullH)}${rows.map((r, i) => drawSeg(r, padL + i * (floatingSegW + gap), floatingSegW, "full")).join("")}${fullA.close}</g>` +
+    `<g class="${cls}-compact">${compA.open}${stripPlate(compactW, compactH)}${rows.map((r, i) => drawSeg(r, cPadL + i * (compactSegW + 8), compactSegW, "compact")).join("")}${compA.close}</g>` +
+    `<g class="${cls}-minimal">${minA.open}${rows.map((r, i) => drawSeg(r, i * 50, 44, "minimal")).join("")}${minA.close}</g>`;
+
+  return { defs: "", body, nextStackStep: fullA.nextStackStep };
+}
+
+function renderDualBarWidget(
+  widget: WidgetConfig,
+  coords: ResolvedWidgetCoordinates,
+  rows: readonly ResolvedMetricRow[],
+  palette: PaletteTokens,
+  cls: string,
+  harmonyColor: string | null,
+  stackOffsetY: number,
+): { defs: string; body: string; nextStackStep: number } {
+  const scale = clamp(widget.scale, 0.75, 1.4);
+  const fullW = 148;
+  const pitch = 16;
+  const fullH = rows.length * pitch + 2;
+  const compactW = 104;
+  const compactH = rows.length * 14 + 2;
+  const minW = 68;
+  const minH = rows.length * 6;
+  const fullA = anchorOpenTag(coords, fullW, fullH, scale, stackOffsetY);
+  const compA = anchorOpenTag(coords, compactW, compactH, scale, stackOffsetY);
+  const minA = anchorOpenTag(coords, minW, minH, scale, stackOffsetY);
+  const lead = harmonyColor ?? rows[0].accent.color;
+
+  const body =
+    `<g class="${cls}-full">${fullA.open}` +
+    rows
+      .map((r, i) => {
+        const y = i * pitch;
+        const fillW = clamp(r.accent.ratio ?? 1, 0.04, 1) * fullW;
+        return (
+          `<text x="0" y="${y + 8.5}" font-size="9.5" font-weight="550" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}" stroke="${palette.plateFill}" stroke-opacity="0.65" stroke-width="2" paint-order="stroke">${escapeXml(truncateText(r.binding.label, 12))}</text>` +
+          `<text x="${fullW}" y="${y + 8.5}" text-anchor="end" font-size="9.5" font-weight="650" fill="${palette.fg}" stroke="${palette.plateFill}" stroke-opacity="0.65" stroke-width="2" paint-order="stroke">${escapeXml(r.displayValue)}</text>` +
+          `<rect x="0" y="${y + 11.5}" width="${fullW}" height="4" rx="2" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
+          `<rect class="${cls}-rim" x="0" y="${y + 11.5}" width="${num(fillW)}" height="4" rx="2" fill="${i === 0 ? lead : r.accent.color}"/>`
+        );
+      })
+      .join("") +
+    `${fullA.close}</g>` +
+    `<g class="${cls}-compact">${compA.open}` +
+    rows
+      .map((r, i) => {
+        const y = i * 14;
+        const fillW = clamp(r.accent.ratio ?? 1, 0.04, 1) * compactW;
+        return (
+          `<text x="${compactW}" y="${y + 7.5}" text-anchor="end" font-size="9" font-weight="650" fill="${palette.fg}" stroke="${palette.plateFill}" stroke-opacity="0.65" stroke-width="2" paint-order="stroke">${escapeXml(r.displayValue)}</text>` +
+          `<rect x="0" y="${y + 10}" width="${compactW}" height="3" rx="1.5" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
+          `<rect x="0" y="${y + 10}" width="${num(fillW)}" height="3" rx="1.5" fill="${r.accent.color}"/>`
+        );
+      })
+      .join("") +
+    `${compA.close}</g>` +
+    `<g class="${cls}-minimal">${minA.open}` +
+    rows
+      .map((r, i) => {
+        const y = i * 6;
+        const fillW = clamp(r.accent.ratio ?? 1, 0.06, 1) * minW;
+        return (
+          `<rect x="0" y="${y + 1}" width="${minW}" height="3" rx="1.5" fill="${palette.trackFill}" fill-opacity="0.18"/>` +
+          `<rect x="0" y="${y + 1}" width="${num(fillW)}" height="3" rx="1.5" fill="${r.accent.color}"/>`
+        );
+      })
+      .join("") +
+    `${minA.close}</g>`;
+
+  return { defs: "", body, nextStackStep: fullA.nextStackStep };
+}
+
+function renderMicroDotWidget(
+  widget: WidgetConfig,
+  coords: ResolvedWidgetCoordinates,
+  rows: readonly ResolvedMetricRow[],
+  palette: PaletteTokens,
+  cls: string,
+  harmonyColor: string | null,
+  stackOffsetY: number,
+): { defs: string; body: string; nextStackStep: number } {
+  const scale = clamp(widget.scale, 0.75, 1.4);
+  const items = rows.map((r) => ({ r, w: Math.max(38, r.displayValue.length * 6.2 + 16) }));
+  const fullW = items.reduce((s, it) => s + it.w, 0) + (items.length - 1) * 8 + 16;
+  const fullH = 20;
+  const compactW = rows.length * 42 + 14;
+  const compactH = 18;
+  const minW = rows.length * 14 + 12;
+  const minH = 14;
+  const rim = harmonyColor ?? palette.borderStroke;
+  const fullA = anchorOpenTag(coords, fullW, fullH, scale, stackOffsetY);
+  const compA = anchorOpenTag(coords, compactW, compactH, scale, stackOffsetY);
+  const minA = anchorOpenTag(coords, minW, minH, scale, stackOffsetY);
+
+  let cx = 10;
+  const fullNodes = items
+    .map(({ r, w }, i) => {
+      const sep = i > 0 ? `<text x="${num(cx - 5)}" y="13.2" text-anchor="middle" font-size="9" fill="${palette.fg}" fill-opacity="0.4">·</text>` : "";
+      const out =
+        sep +
+        `<circle class="${cls}-dot" cx="${num(cx + 3)}" cy="10" r="2.8" fill="${i === 0 && harmonyColor ? harmonyColor : r.accent.color}"/>` +
+        `<text x="${num(cx + 10)}" y="13.5" font-size="10" font-weight="650" fill="${palette.fg}">${escapeXml(r.displayValue)}</text>`;
+      cx += w + 8;
+      return out;
+    })
+    .join("");
+
+  const body =
+    `<g class="${cls}-full">${fullA.open}` +
+    `<rect class="${cls}-rim" x="0" y="0" width="${num(fullW)}" height="${fullH}" rx="10" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${rim}" stroke-opacity="0.65" stroke-width="0.9"/>` +
+    fullNodes +
+    `${fullA.close}</g>` +
+    `<g class="${cls}-compact">${compA.open}` +
+    `<rect class="${cls}-rim" x="0" y="0" width="${compactW}" height="${compactH}" rx="9" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${rim}" stroke-opacity="0.6" stroke-width="0.8"/>` +
+    rows
+      .map(
+        (r, i) =>
+          `<circle class="${cls}-dot" cx="${11 + i * 42}" cy="9" r="2.5" fill="${r.accent.color}"/>` +
+          `<text x="${17 + i * 42}" y="12.2" font-size="9.5" font-weight="650" fill="${palette.fg}">${escapeXml(truncateText(r.displayValue, 5))}</text>`,
+      )
+      .join("") +
+    `${compA.close}</g>` +
+    `<g class="${cls}-minimal">${minA.open}` +
+    `<rect x="0" y="0" width="${minW}" height="${minH}" rx="7" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${palette.borderStroke}" stroke-opacity="0.55" stroke-width="0.75"/>` +
+    rows.map((r, i) => `<circle class="${cls}-dot" cx="${13 + i * 14}" cy="7" r="3" fill="${r.accent.color}"/>`).join("") +
+    `${minA.close}</g>`;
+
+  return { defs: "", body, nextStackStep: fullA.nextStackStep };
+}
+
+function renderFloatingTextWidget(
+  widget: WidgetConfig,
+  coords: ResolvedWidgetCoordinates,
+  rows: readonly ResolvedMetricRow[],
+  palette: PaletteTokens,
+  cls: string,
+  harmonyColor: string | null,
+  stackOffsetY: number,
+): { defs: string; body: string; nextStackStep: number } {
+  const scale = clamp(widget.scale, 0.75, 1.4);
+  const fullStr = rows
+    .map((r) => `${truncateText(r.binding.label, 12)} ${r.displayValue}${r.subtitle ? ` · ${r.subtitle}` : ""}`)
+    .join("  |  ");
+  const compStr = rows.map((r) => `${truncateText(r.binding.label, 6)} ${r.displayValue}`).join(" · ");
+  const minStr = rows.map((r) => r.displayValue).join(" · ");
+  const fullW = clamp(fullStr.length * 6.0 + 10, 60, 560);
+  const compW = clamp(compStr.length * 5.8 + 8, 48, 340);
+  const minW = clamp(minStr.length * 5.8 + 6, 36, 200);
+  const fullA = anchorOpenTag(coords, fullW, 18, scale, stackOffsetY);
+  const compA = anchorOpenTag(coords, compW, 16, scale, stackOffsetY);
+  const minA = anchorOpenTag(coords, minW, 14, scale, stackOffsetY);
+  const lead = harmonyColor ?? palette.fg;
+
+  const halo = (txt: string, size: number, y: number, w: number) =>
+    `<text class="${cls}-rim" x="${num(w / 2)}" y="${y}" text-anchor="middle" font-size="${size}" font-weight="650" fill="${palette.fg}" stroke="${palette.plateFill}" stroke-opacity="0.82" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${escapeXml(txt)}</text>`;
+
+  const body =
+    `<g class="${cls}-full">${fullA.open}<circle class="${cls}-dot" cx="0" cy="9" r="2.2" fill="${lead}" opacity="0.85"/>${halo(fullStr, 11, 13, fullW)}${fullA.close}</g>` +
+    `<g class="${cls}-compact">${compA.open}${halo(compStr, 10, 12, compW)}${compA.close}</g>` +
+    `<g class="${cls}-minimal">${minA.open}${halo(minStr, 9.5, 11, minW)}${minA.close}</g>`;
+
+  return { defs: "", body, nextStackStep: fullA.nextStackStep };
+}
+
+function renderVerticalRailWidget(
+  widget: WidgetConfig,
+  coords: ResolvedWidgetCoordinates,
+  rows: readonly ResolvedMetricRow[],
+  palette: PaletteTokens,
+  cls: string,
+  harmonyColor: string | null,
+  stackOffsetY: number,
+): { defs: string; body: string; nextStackStep: number } {
+  const scale = clamp(widget.scale, 0.75, 1.4);
+  const railH = 96;
+  const colW = 20;
+  const gap = 8;
+  const fullW = rows.length * colW + (rows.length - 1) * gap + 8;
+  const fullH = railH + 34;
+  const compW = rows.length * 14 + (rows.length - 1) * 5 + 6;
+  const compH = 74;
+  const minW = rows.length * 8 + (rows.length - 1) * 4 + 4;
+  const minH = 52;
+  const rim = harmonyColor ?? palette.borderStroke;
+  const fullA = anchorOpenTag(coords, fullW, fullH, scale, stackOffsetY);
+  const compA = anchorOpenTag(coords, compW, compH, scale, stackOffsetY);
+  const minA = anchorOpenTag(coords, minW, minH, scale, stackOffsetY);
+
+  const drawCol = (r: ResolvedMetricRow, x: number, cw: number, th: number, topY: number, showText: boolean): string => {
+    const ratio = clamp(r.accent.ratio ?? 1, 0.04, 1);
+    const fillH = ratio * th;
+    const barW = showText ? 8 : Math.max(4, cw - 6);
+    const bx = x + (cw - barW) / 2;
+    return (
+      (showText ? `<text x="${num(x + cw / 2)}" y="11" text-anchor="middle" font-size="8.5" font-weight="650" fill="${palette.fg}" stroke="${palette.plateFill}" stroke-opacity="0.7" stroke-width="2" paint-order="stroke">${escapeXml(truncateText(r.displayValue, 4))}</text>` : "") +
+      `<rect x="${num(bx)}" y="${topY}" width="${num(barW)}" height="${th}" rx="${num(barW / 2)}" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
+      `<rect class="${cls}-rim" x="${num(bx)}" y="${num(topY + th - fillH)}" width="${num(barW)}" height="${num(fillH)}" rx="${num(barW / 2)}" fill="${r.accent.color}"/>` +
+      (showText ? `<text x="${num(x + cw / 2)}" y="${topY + th + 13}" text-anchor="middle" font-size="7.5" font-weight="550" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${escapeXml(truncateText(r.binding.label, 4))}</text>` : "")
+    );
+  };
+
+  const body =
+    `<g class="${cls}-full">${fullA.open}` +
+    `<rect class="${cls}-rim" x="0" y="0" width="${fullW}" height="${fullH}" rx="10" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${rim}" stroke-opacity="0.62" stroke-width="0.9"/>` +
+    rows.map((r, i) => drawCol(r, 4 + i * (colW + gap), colW, railH, 16, true)).join("") +
+    `${fullA.close}</g>` +
+    `<g class="${cls}-compact">${compA.open}` +
+    `<rect x="0" y="0" width="${compW}" height="${compH}" rx="7" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${rim}" stroke-opacity="0.55" stroke-width="0.8"/>` +
+    rows.map((r, i) => drawCol(r, 3 + i * 19, 14, 62, 6, false)).join("") +
+    `${compA.close}</g>` +
+    `<g class="${cls}-minimal">${minA.open}` +
+    rows.map((r, i) => drawCol(r, 2 + i * 12, 8, 48, 2, false)).join("") +
+    `${minA.close}</g>`;
+
+  return { defs: "", body, nextStackStep: fullA.nextStackStep };
+}
+
+function renderArcGaugeWidget(
+  widget: WidgetConfig,
+  coords: ResolvedWidgetCoordinates,
+  rows: readonly ResolvedMetricRow[],
+  palette: PaletteTokens,
+  cls: string,
+  harmonyColor: string | null,
+  stackOffsetY: number,
+): { defs: string; body: string; nextStackStep: number } {
+  const scale = clamp(widget.scale, 0.75, 1.4);
+  const cellW = 78;
+  const fullW = 16 + rows.length * cellW;
+  const fullH = rows.some((r) => r.subtitle.length > 0) ? 72 : 60;
+  const compCellW = 54;
+  const compW = 12 + rows.length * compCellW;
+  const compH = 42;
+  const minW = 12 + rows.length * 36;
+  const minH = 18;
+  const rim = harmonyColor ?? palette.borderStroke;
+  const lead = harmonyColor ?? rows[0].accent.color;
+  const rFull = 24;
+  const rComp = 16;
+  const arcLenFull = Math.PI * rFull;
+  const arcLenComp = Math.PI * rComp;
+  const fullA = anchorOpenTag(coords, fullW, fullH, scale, stackOffsetY);
+  const compA = anchorOpenTag(coords, compW, compH, scale, stackOffsetY);
+  const minA = anchorOpenTag(coords, minW, minH, scale, stackOffsetY);
+
+  const body =
+    `<g class="${cls}-full">${fullA.open}` +
+    `<rect class="${cls}-rim" x="0" y="0" width="${fullW}" height="${fullH}" rx="12" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${rim}" stroke-opacity="0.7" stroke-width="1"/>` +
+    `<circle class="${cls}-dot" cx="10" cy="10" r="2.2" fill="${lead}"/>` +
+    rows
+      .map((r, i) => {
+        const cx = 8 + i * cellW + cellW / 2;
+        const cy = 36;
+        const ratio = clamp(r.accent.ratio ?? 1, 0, 1);
+        const d = `M ${num(cx - rFull)} ${cy} A ${rFull} ${rFull} 0 0 1 ${num(cx + rFull)} ${cy}`;
+        return (
+          `<path d="${d}" fill="none" stroke="${palette.trackFill}" stroke-opacity="0.16" stroke-width="4" stroke-linecap="round"/>` +
+          `<path d="${d}" fill="none" stroke="${r.accent.color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${num(arcLenFull)}" stroke-dashoffset="${num(arcLenFull * (1 - ratio))}"/>` +
+          `<text x="${num(cx)}" y="${cy - 3}" text-anchor="middle" font-size="10.5" font-weight="650" fill="${palette.fg}">${escapeXml(truncateText(r.displayValue, 7))}</text>` +
+          `<text x="${num(cx)}" y="51" text-anchor="middle" font-size="9" font-weight="550" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${escapeXml(truncateText(r.binding.label, 9))}</text>` +
+          (r.subtitle ? `<text x="${num(cx)}" y="62" text-anchor="middle" font-size="8" font-weight="500" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${escapeXml(truncateText(r.subtitle, 10))}</text>` : "")
+        );
+      })
+      .join("") +
+    `${fullA.close}</g>` +
+    `<g class="${cls}-compact">${compA.open}` +
+    `<rect class="${cls}-rim" x="0" y="0" width="${compW}" height="${compH}" rx="9" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${rim}" stroke-opacity="0.65" stroke-width="0.9"/>` +
+    rows
+      .map((r, i) => {
+        const cx = 6 + i * compCellW + compCellW / 2;
+        const cy = 28;
+        const ratio = clamp(r.accent.ratio ?? 1, 0, 1);
+        const d = `M ${num(cx - rComp)} ${cy} A ${rComp} ${rComp} 0 0 1 ${num(cx + rComp)} ${cy}`;
+        return (
+          `<path d="${d}" fill="none" stroke="${palette.trackFill}" stroke-opacity="0.16" stroke-width="3" stroke-linecap="round"/>` +
+          `<path d="${d}" fill="none" stroke="${r.accent.color}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${num(arcLenComp)}" stroke-dashoffset="${num(arcLenComp * (1 - ratio))}"/>` +
+          `<text x="${num(cx)}" y="${cy - 1}" text-anchor="middle" font-size="8.5" font-weight="650" fill="${palette.fg}">${escapeXml(truncateText(r.displayValue, 5))}</text>`
+        );
+      })
+      .join("") +
+    `${compA.close}</g>` +
+    `<g class="${cls}-minimal">${minA.open}` +
+    `<rect x="0" y="0" width="${minW}" height="${minH}" rx="9" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${palette.borderStroke}" stroke-opacity="0.58" stroke-width="0.75"/>` +
+    rows
+      .map((r, i) => `<circle cx="${12 + i * 36}" cy="9" r="2.2" fill="${r.accent.color}"/><text x="${17 + i * 36}" y="12" font-size="8.5" font-weight="600" fill="${palette.fg}">${escapeXml(truncateText(r.displayValue, 5))}</text>`)
+      .join("") +
+    `${minA.close}</g>`;
+
+  return { defs: "", body, nextStackStep: fullA.nextStackStep };
+}
+
+function renderSparkStripWidget(
+  widget: WidgetConfig,
+  coords: ResolvedWidgetCoordinates,
+  rows: readonly ResolvedMetricRow[],
+  palette: PaletteTokens,
+  cls: string,
+  harmonyColor: string | null,
+  stackOffsetY: number,
+): { defs: string; body: string; nextStackStep: number } {
+  const scale = clamp(widget.scale, 0.75, 1.4);
+  const segW = 148;
+  const fullW = 18 + rows.length * segW + (rows.length - 1) * 12;
+  const fullH = 28;
+  const compW = 14 + rows.length * 92 + (rows.length - 1) * 8;
+  const compH = 22;
+  const minW = 14 + rows.length * 46;
+  const minH = 16;
+  const rim = harmonyColor ?? palette.borderStroke;
+  const lead = harmonyColor ?? rows[0].accent.color;
+  const fullA = anchorOpenTag(coords, fullW, fullH, scale, stackOffsetY);
+  const compA = anchorOpenTag(coords, compW, compH, scale, stackOffsetY);
+  const minA = anchorOpenTag(coords, minW, minH, scale, stackOffsetY);
+
+  const miniViz = (r: ResolvedMetricRow, x: number, y: number, w: number, h: number) =>
+    r.history.length > 0
+      ? `<g class="ts-widget-sparkline">${buildSparklineBars(r.history, x, y, w, h, r.accent.color)}</g>`
+      : `<rect x="${num(x)}" y="${num(y + h / 2 - 1.75)}" width="${w}" height="3.5" rx="1.75" fill="${palette.trackFill}" fill-opacity="0.16"/><rect x="${num(x)}" y="${num(y + h / 2 - 1.75)}" width="${num(clamp(r.accent.ratio ?? 1, 0.05, 1) * w)}" height="3.5" rx="1.75" fill="${r.accent.color}"/>`;
+
+  const body =
+    `<g class="${cls}-full">${fullA.open}` +
+    `<rect class="${cls}-rim" x="0" y="0" width="${fullW}" height="${fullH}" rx="14" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${rim}" stroke-opacity="0.72" stroke-width="1"/>` +
+    rows
+      .map((r, i) => {
+        const x = 10 + i * (segW + 12);
+        const div = i > 0 ? `<line x1="${x - 6}" y1="6" x2="${x - 6}" y2="22" stroke="${palette.borderStroke}" stroke-opacity="0.5" stroke-width="1"/>` : "";
+        return (
+          div +
+          `<circle class="${cls}-dot" cx="${x + 4}" cy="14" r="2.6" fill="${i === 0 ? lead : r.accent.color}"/>` +
+          `<text x="${x + 11}" y="17.5" font-size="9.5" font-weight="550" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${escapeXml(truncateText(r.binding.label, 8))}</text>` +
+          miniViz(r, x + 64, 7, 46, 14) +
+          `<text x="${x + segW}" y="17.5" text-anchor="end" font-size="10.5" font-weight="650" fill="${palette.fg}">${escapeXml(r.displayValue)}</text>`
+        );
+      })
+      .join("") +
+    `${fullA.close}</g>` +
+    `<g class="${cls}-compact">${compA.open}` +
+    `<rect class="${cls}-rim" x="0" y="0" width="${compW}" height="${compH}" rx="11" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${rim}" stroke-opacity="0.68" stroke-width="0.9"/>` +
+    rows
+      .map((r, i) => {
+        const x = 8 + i * 100;
+        return miniViz(r, x, 6, 42, 10) + `<text x="${x + 92}" y="14.5" text-anchor="end" font-size="9.5" font-weight="650" fill="${palette.fg}">${escapeXml(truncateText(r.displayValue, 6))}</text>`;
+      })
+      .join("") +
+    `${compA.close}</g>` +
+    `<g class="${cls}-minimal">${minA.open}` +
+    `<rect x="0" y="0" width="${minW}" height="${minH}" rx="8" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}" stroke="${palette.borderStroke}" stroke-opacity="0.58" stroke-width="0.75"/>` +
+    rows.map((r, i) => `<text x="${10 + i * 46}" y="11.2" font-size="9" font-weight="600" fill="${palette.fg}">${escapeXml(truncateText(r.displayValue, 5))}</text>`).join("") +
+    `${minA.close}</g>`;
+
+  return { defs: "", body, nextStackStep: fullA.nextStackStep };
+}
+
+function renderTelemetryHudWidget(
+  widget: WidgetConfig,
+  coords: ResolvedWidgetCoordinates,
+  rows: readonly ResolvedMetricRow[],
+  palette: PaletteTokens,
+  cls: string,
+  harmonyColor: string | null,
+  stackOffsetY: number,
+): { defs: string; body: string; nextStackStep: number } {
+  const scale = clamp(widget.scale, 0.75, 1.4);
+  const segW = 92;
+  const fullW = 20 + rows.length * segW + (rows.length - 1) * 10;
+  const fullH = 44;
+  const compW = 16 + rows.length * 64 + (rows.length - 1) * 8;
+  const compH = 26;
+  const minW = 14 + rows.length * 42;
+  const minH = 18;
+  const rim = harmonyColor ?? rows[0].accent.color;
+  const lead = harmonyColor ?? rows[0].accent.color;
+  const fullA = anchorOpenTag(coords, fullW, fullH, scale, stackOffsetY);
+  const compA = anchorOpenTag(coords, compW, compH, scale, stackOffsetY);
+  const minA = anchorOpenTag(coords, minW, minH, scale, stackOffsetY);
+
+  const brackets = (w: number, h: number, arm: number) =>
+    `<path class="${cls}-rim" d="M 0 ${arm} V 0 H ${arm} M ${w - arm} 0 H ${w} V ${arm} M ${w} ${h - arm} V ${h} H ${w - arm} M ${arm} ${h} H 0 V ${h - arm}" fill="none" stroke="${rim}" stroke-opacity="0.9" stroke-width="1.4"/>`;
+
+  const ticks = (x: number, y: number, w: number) => {
+    let s = "";
+    for (let t = 0; t <= 4; t += 1) {
+      s += `<line x1="${num(x + (w * t) / 4)}" y1="${y}" x2="${num(x + (w * t) / 4)}" y2="${y + (t % 2 === 0 ? 3 : 2)}" stroke="${palette.fg}" stroke-opacity="0.32" stroke-width="0.8"/>`;
+    }
+    return s;
+  };
+
+  const body =
+    `<g class="${cls}-full">${fullA.open}` +
+    `<rect x="0" y="0" width="${fullW}" height="${fullH}" rx="2" fill="${palette.plateFill}" fill-opacity="${palette.isLight ? "0.84" : "0.78"}"/>` +
+    brackets(fullW, fullH, 8) +
+    `<circle class="${cls}-dot" cx="9" cy="10" r="2.2" fill="${lead}"/>` +
+    `<text x="16" y="12.5" font-size="8" font-weight="650" letter-spacing="0.06em" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${escapeXml(truncateText(widget.name.toUpperCase(), 24))}</text>` +
+    rows
+      .map((r, i) => {
+        const x = 10 + i * (segW + 10);
+        const fillW = clamp(r.accent.ratio ?? 1, 0.04, 1) * segW;
+        return (
+          `<text x="${x}" y="25" font-size="8.5" font-weight="550" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${escapeXml(truncateText(r.binding.label.toUpperCase(), 8))}</text>` +
+          `<text x="${x + segW}" y="26" text-anchor="end" font-size="11.5" font-weight="700" fill="${palette.fg}">${escapeXml(r.displayValue)}</text>` +
+          `<rect x="${x}" y="31" width="${segW}" height="2.5" fill="${palette.trackFill}" fill-opacity="0.16"/>` +
+          `<rect x="${x}" y="31" width="${num(fillW)}" height="2.5" fill="${r.accent.color}"/>` +
+          ticks(x, 35, segW)
+        );
+      })
+      .join("") +
+    `${fullA.close}</g>` +
+    `<g class="${cls}-compact">${compA.open}` +
+    `<rect x="0" y="0" width="${compW}" height="${compH}" rx="2" fill="${palette.plateFill}" fill-opacity="${palette.isLight ? "0.84" : "0.78"}"/>` +
+    brackets(compW, compH, 6) +
+    rows
+      .map((r, i) => {
+        const x = 8 + i * 72;
+        return `<text x="${x}" y="12" font-size="8" font-weight="550" fill="${palette.fg}" fill-opacity="${palette.mutedOpacity}">${escapeXml(truncateText(r.binding.label, 6))}</text><text x="${x + 64}" y="19" text-anchor="end" font-size="10" font-weight="700" fill="${palette.fg}">${escapeXml(truncateText(r.displayValue, 6))}</text>`;
+      })
+      .join("") +
+    `${compA.close}</g>` +
+    `<g class="${cls}-minimal">${minA.open}` +
+    `<rect x="0" y="0" width="${minW}" height="${minH}" rx="1.5" fill="${palette.plateFill}" fill-opacity="${palette.plateOpacity}"/>` +
+    brackets(minW, minH, 4) +
+    rows.map((r, i) => `<text x="${7 + i * 42}" y="12" font-size="8.5" font-weight="700" fill="${palette.fg}">${escapeXml(truncateText(r.displayValue, 5))}</text>`).join("") +
+    `${minA.close}</g>`;
+
+  return { defs: "", body, nextStackStep: fullA.nextStackStep };
 }
 
 export function renderWidgetsOverlay(
@@ -1114,7 +1726,7 @@ export function renderWidgetsOverlay(
   const palette = resolvePalette(recipe);
   const defs: string[] = [];
   const css: string[] = [
-    `.ts-widgets-layer text { font-variant-numeric: tabular-nums; user-select: none; }`,
+    `.ts-widgets-layer text { font-family: ${FONT_STACK}; font-variant-numeric: tabular-nums; user-select: none; }`,
     `@media (prefers-reduced-motion: reduce) { .ts-widgets-layer, .ts-widgets-layer * { animation: none !important; transition: none !important; } }`,
   ];
   const groups: string[] = [];
@@ -1210,6 +1822,36 @@ export function renderWidgetsOverlay(
 
     let rendered: { defs: string; body: string; nextStackStep: number };
     switch (widget.style) {
+      case "minimalLine":
+        rendered = renderEdgeAwareBar(widget, coords, rows, palette, cls, harmonyColor, offsetY, 3.5, 140, "minimalLine");
+        break;
+      case "thinStrip":
+        rendered = renderEdgeAwareBar(widget, coords, rows, palette, cls, harmonyColor, offsetY, 3.5, 146, "thinStrip");
+        break;
+      case "segmentedBar":
+        rendered = renderEdgeAwareBar(widget, coords, rows, palette, cls, harmonyColor, offsetY, 6, 136, "segmentedBar");
+        break;
+      case "dualBar":
+        rendered = renderDualBarWidget(widget, coords, rows, palette, cls, harmonyColor, offsetY);
+        break;
+      case "microDot":
+        rendered = renderMicroDotWidget(widget, coords, rows, palette, cls, harmonyColor, offsetY);
+        break;
+      case "floatingText":
+        rendered = renderFloatingTextWidget(widget, coords, rows, palette, cls, harmonyColor, offsetY);
+        break;
+      case "verticalRail":
+        rendered = renderVerticalRailWidget(widget, coords, rows, palette, cls, harmonyColor, offsetY);
+        break;
+      case "arcGauge":
+        rendered = renderArcGaugeWidget(widget, coords, rows, palette, cls, harmonyColor, offsetY);
+        break;
+      case "sparkStrip":
+        rendered = renderSparkStripWidget(widget, coords, rows, palette, cls, harmonyColor, offsetY);
+        break;
+      case "telemetryHud":
+        rendered = renderTelemetryHudWidget(widget, coords, rows, palette, cls, harmonyColor, offsetY);
+        break;
       case "hairlineBar":
         rendered = renderHairlineBarWidget(
           widget,

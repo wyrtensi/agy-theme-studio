@@ -11,6 +11,7 @@ import {
   TRIGGER_KEYS,
   WIDGET_PIN_TARGETS,
   WIDGET_PLACEMENTS,
+  WIDGET_STYLES,
 } from "../src/shared/types.ts";
 import { DICTIONARIES, t, type I18nKey } from "../src/ui/i18n.ts";
 
@@ -105,6 +106,20 @@ test("UI single-file bundle exists, is < 1 MiB, CSP-safe, and includes all 6 wor
     "headerBelow",
     "columnEdge",
     "widgets.pos.reset",
+    "w-style-picker",
+    "w-style-tile",
+    "minimalLine",
+    "thinStrip",
+    "segmentedBar",
+    "dualBar",
+    "microDot",
+    "floatingText",
+    "verticalRail",
+    "arcGauge",
+    "sparkStrip",
+    "telemetryHud",
+    "widgets.starter.minimalLine",
+    "widgets.starter.verticalRail",
     "rainWindow",
     "starlightHorizon",
     "sunlitCanopy",
@@ -260,6 +275,15 @@ test("i18n covers all 16 layers, 15 shader kinds, 19 animations, 21 triggers, an
     "widgets.style.glassPill",
     "widgets.style.metricCard",
     "widgets.style.ringGauge",
+    "widgets.styleGroup.bars",
+    "widgets.styleGroup.compact",
+    "widgets.styleGroup.telemetry",
+    "widgets.starter.minimalLine",
+    "widgets.starter.dualBar",
+    "widgets.starter.verticalRail",
+    "widgets.starter.arcGauge",
+    "widgets.verticalRail.hint",
+    "widgets.verticalRail.moveBtn",
     "widgets.stage.snap",
     "widgets.stage.free",
     "widgets.stage.composerPlaceholder",
@@ -290,6 +314,12 @@ test("i18n covers all 16 layers, 15 shader kinds, 19 animations, 21 triggers, an
     "pins.sessions.title",
     "pins.routing.title",
   ];
+  assert.equal(WIDGET_STYLES.length, 14);
+  for (const style of WIDGET_STYLES) {
+    const key = `widgets.style.${style}` as I18nKey;
+    assert.ok(DICTIONARIES.en[key]?.trim(), `Missing EN key "${key}"`);
+    assert.ok(DICTIONARIES.ru[key]?.trim(), `Missing RU key "${key}"`);
+  }
   for (const placement of WIDGET_PLACEMENTS) {
     const key = `widgets.placement.${placement}` as I18nKey;
     assert.ok(DICTIONARIES.en[key]?.trim(), `Missing EN key "${key}"`);

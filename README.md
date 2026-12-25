@@ -14,6 +14,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
 [![Presets](https://img.shields.io/badge/presets-21%20(15%20WebGL2%20%2B%206%20SVG)-818cf8?style=flat-square)](#visual-showcase)
 [![Effects](https://img.shields.io/badge/effects-19%20animations%20%7C%2021%20triggers-22d3ee?style=flat-square)](#session-reaction-routing--cross-session-signals)
+[![Widgets](https://img.shields.io/badge/widgets-14%20styles%20%7C%2012%20placements-38bdf8?style=flat-square)](#free-positioned-widgets--external-data-sources)
 [![Privacy](https://img.shields.io/badge/privacy-local--first%20%7C%20zero%20telemetry-0f172a?style=flat-square)](#privacy-and-security)
 
 **[English](README.md)** · **[Русский (README.ru.md)](README.ru.md)**
@@ -107,7 +108,7 @@ flowchart LR
   - 1-click **Pin to Session**, **Pin to Chat**, **Pin Dark+Light Pair**, **Lock Reactions**, and live status dots on recent sessions.
 - **Free-Positioned & Multi-Anchored Adaptive Widgets:**
   - Interactive drag-and-drop preview stage with dashed `50%` X/Y centerlines, edge margin guides, `4%` magnetic snap (`Alt` or `Snap`/`Free` switch to disable), and mock bottom chat composer bar.
-  - 4 styles (`hairlineBar`, `glassPill`, `metricCard` with 12-bar sparkline history, `ringGauge`), 12 placements (9-point grid + `topEdgeBar`, `bottomRail`, `custom`), and 4 `pinTo` targets (`columnEdge`, `headerBelow`, `composerTop`, `outerMargin`).
+  - **14 pure-vector widget styles** in a 3-group **Visual Style Picker** (plus 4 one-click starter chips: `Minimal Line`, `Dual Bars`, `Side Rail`, `Arc Gauge`), 12 placements (9-point grid + `topEdgeBar`, `bottomRail`, `custom`), and 4 `pinTo` targets (`columnEdge`, `headerBelow`, `composerTop`, `outerMargin`).
 
 ---
 
@@ -204,7 +205,15 @@ Control which conversation drives primary status visuals and whether background 
 
 ## Free-Positioned Widgets & External Data Sources
 
-Widgets overlay `chatColumn` and/or `home`, leaving animated `chat` WebP wallpapers untouched.
+Widgets overlay `chatColumn` and/or `home`, leaving animated `chat` WebP wallpapers untouched. The **Widgets** tab provides a 3-group **Visual Style Picker** (with miniature inline SVG silhouettes) and **4 quick 1-click starter chips** (`Minimal Line`, `Dual Bars`, `Side Rail`, `Arc Gauge`).
+
+### 14 Pure-Vector Widget Styles
+
+| Group | Styles | Notes |
+| :--- | :--- | :--- |
+| **Bars & Strips (5)** | `minimalLine`, `thinStrip`, `segmentedBar`, `dualBar`, `hairlineBar` | Zero-chrome progress lines, slim strips, 10-block LED bars, stacked dual bars, and composer-width hairlines. |
+| **Compact & Rails (4)** | `microDot`, `floatingText`, `verticalRail`, `glassPill` | Nano dot pills, borderless halo typography, vertical margin edge rails, and frosted glass capsules. |
+| **Gauges & HUD (5)** | `arcGauge`, `sparkStrip`, `telemetryHud`, `metricCard`, `ringGauge` | 180-deg SVG arcs, inline sparkline strips, corner-bracket HUDs, 12-bar sparkline cards, and circular ring gauges. |
 
 - **9-Point Anchor Grid:** `topLeft`, `topCenter`, `topRight`, `middleLeft`, `center`, `middleRight`, `bottomLeft`, `bottomCenter`, `bottomRight`
 - **Edge Rails:** `topEdgeBar`, `bottomRail`

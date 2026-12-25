@@ -835,8 +835,18 @@ export interface ExternalDataSourceConfig {
 }
 
 export const WIDGET_STYLES = [
+  "minimalLine",
+  "thinStrip",
+  "segmentedBar",
+  "dualBar",
   "hairlineBar",
+  "microDot",
+  "floatingText",
+  "verticalRail",
   "glassPill",
+  "arcGauge",
+  "sparkStrip",
+  "telemetryHud",
   "metricCard",
   "ringGauge",
 ] as const;

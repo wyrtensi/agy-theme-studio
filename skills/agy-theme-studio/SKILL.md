@@ -112,7 +112,10 @@ AGY Theme Studio can overlay live, theme-native SVG HUD widgets on `chatColumn` 
   - `push`: accepts direct metric pushes via `push_widget_data` with a rolling 12-point numeric history per key.
 - **Extraction rules:** `jsonPath` (dot/bracket paths), `arrayMatch` (`matchField`/`matchValue` + `valueField`), and `streamLatest` (stream-array JSON `{ data: { result: [{ stream, values }] } }`), plus optional bounded `regex` capture group 1, `scale`, `round`, and `fallback`.
 - **Widget styles & placements (`manage_widget`):**
-  - Styles: `hairlineBar`, `glassPill`, `metricCard` (supports 12-bar sparklines), `ringGauge`.
+  - 14 pure-vector styles in 3 groups (also exposed via the Studio Visual Style Picker + 4 quick starter chips: `Minimal Line`, `Dual Bars`, `Side Rail`, `Arc Gauge`):
+    - **Bars & Strips (5):** `minimalLine`, `thinStrip`, `segmentedBar`, `dualBar`, `hairlineBar`.
+    - **Compact & Rails (4):** `microDot`, `floatingText`, `verticalRail`, `glassPill`.
+    - **Gauges & HUD (5):** `arcGauge`, `sparkStrip`, `telemetryHud`, `metricCard` (12-bar sparklines), `ringGauge`.
   - Placements: `topLeft`, `topCenter`, `topRight`, `middleLeft`, `center`, `middleRight`, `bottomLeft`, `bottomCenter`, `bottomRight`, `topEdgeBar`, `bottomRail`, and `custom` (with optional `position: { xPct, yPct, anchorX, anchorY, offsetX, offsetY, pinTo }` supporting `columnEdge`, `headerBelow`, `composerTop`, `outerMargin` — percentage-anchored, aspect-safe, responsive `@media` degradation to compact and minimal tiers).
   - Subtitle formats: `raw`, `durationMin` (`287` -> `4h 47m`), `percent` (`98%`), `compactNum` (`1.4k`).
 - **Privacy:** Widget configs, headers, and pushed values live strictly inside `${PLUGIN_DATA}/widgets.json`, are never included in `export_theme`, and always have request header values redacted in MCP/UI outputs.

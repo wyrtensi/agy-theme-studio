@@ -36,6 +36,7 @@ import {
   widgetConfigSchema,
   widgetPlacementSchema,
   widgetPositionConfigSchema,
+  widgetStyleSchema,
 } from "../src/shared/schema.ts";
 import {
   ANIMATION_KINDS,
@@ -47,6 +48,7 @@ import {
   WIDGET_ANCHOR_Y,
   WIDGET_PIN_TARGETS,
   WIDGET_PLACEMENTS,
+  WIDGET_STYLES,
 } from "../src/shared/types.ts";
 import type { LayerSpec, ThemeRecipe } from "../src/shared/types.ts";
 
@@ -975,7 +977,12 @@ describe("schema validation", () => {
     }
   });
 
-  it("validates all 12 widget placements, free WidgetPositionConfig bounds, pinTo targets, and backwards-compatible widgets without position", () => {
+  it("validates all 14 widget styles, 12 widget placements, free WidgetPositionConfig bounds, pinTo targets, and backwards-compatible widgets without position", () => {
+    assert.equal(WIDGET_STYLES.length, 14);
+    for (const style of WIDGET_STYLES) {
+      assert.equal(widgetStyleSchema.safeParse(style).success, true);
+    }
+    assert.equal(widgetStyleSchema.safeParse("unknownStyle").success, false);
     assert.equal(WIDGET_PLACEMENTS.length, 12);
     assert.deepEqual(WIDGET_ANCHOR_X, ["left", "center", "right"]);
     assert.deepEqual(WIDGET_ANCHOR_Y, ["top", "center", "bottom"]);
