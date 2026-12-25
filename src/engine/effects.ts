@@ -1481,6 +1481,7 @@ const BOTTOM_ORIGIN_ANIMATIONS: ReadonlySet<AnimationKind> = new Set([
   "waterRippleUp",
   "emberRise",
   "chromaticWave",
+  "cometTrace",
 ]);
 
 const TOP_ORIGIN_ANIMATIONS: ReadonlySet<AnimationKind> = new Set([
@@ -1636,6 +1637,9 @@ function applyEffectPlacement(
         `</radialGradient>` +
         wrapMask(rFull(`url(#${g(1)})`));
       break;
+
+    default:
+      return parts;
   }
 
   const transformedBody = innerTransform

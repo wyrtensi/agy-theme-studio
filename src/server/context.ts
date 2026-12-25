@@ -104,6 +104,7 @@ interface SqliteIndexCacheEntry {
 const WORKSPACE_MARKERS = [".git", "package.json", "AGENTS.md"] as const;
 const MAX_WORKSPACE_WALK_LEVELS = 6;
 const MAX_PARENT_CHAIN_DEPTH = 16;
+const MAX_ANNOTATION_BYTES = 256 * 1024;
 const MAX_TRANSCRIPT_SCAN_BYTES = 512 * 1024;
 const MAX_JSON_WALK_NODES = 4000;
 const ANNOTATION_TIE_WINDOW_MS = 2000;
@@ -417,6 +418,10 @@ export class ContextResolver {
     runtime?: RuntimeStore,
     preloadedIndex?: SqliteConversationIndex | null,
   ): Promise<string> {
+    if (!isSafeId(conversationId)) {
+      return conversationId;
+    }
+
     const sqliteIndex =
       preloadedIndex !== undefined
         ? preloadedIndex
@@ -847,6 +852,7 @@ export class ContextResolver {
     }
 
     const entries: ScannedAnnotation[] = [];
+    const seenPaths = new Set<string>();
 
     for (const dirent of dirents) {
       if (!dirent.isFile() || !dirent.name.endsWith(".pbtxt")) {
@@ -859,6 +865,7 @@ export class ContextResolver {
       }
 
       const fullPath = path.join(annotationsDir, dirent.name);
+      seenPaths.add(fullPath);
       const parsed = await this.readAnnotationCached(fullPath);
       if (!parsed) {
         continue;
@@ -870,6 +877,13 @@ export class ContextResolver {
         lastUserViewMs: parsed.lastUserViewMs,
         mtimeMs: parsed.mtimeMs,
       });
+    }
+
+    // Evict deleted annotation files from in-memory cache.
+    for (const cachedPath of this.annotationCache.keys()) {
+      if (!seenPaths.has(cachedPath)) {
+        this.annotationCache.delete(cachedPath);
+      }
     }
 
     entries.sort((left, right) => {
@@ -917,7 +931,28 @@ export class ContextResolver {
 
     let content: string;
     try {
-      content = await readFile(filePath, "utf8");
+      if (stats.size > MAX_ANNOTATION_BYTES) {
+        let handle;
+        try {
+          handle = await open(filePath, "r");
+          const buf = Buffer.alloc(MAX_ANNOTATION_BYTES);
+          const { bytesRead } = await handle.read(
+            buf,
+            0,
+            MAX_ANNOTATION_BYTES,
+            0,
+          );
+          content = buf.subarray(0, bytesRead).toString("utf8");
+        } finally {
+          try {
+            await handle?.close();
+          } catch {
+            // ignore close errors
+          }
+        }
+      } else {
+        content = await readFile(filePath, "utf8");
+      }
     } catch {
       this.annotationCache.delete(filePath);
       return null;
@@ -1202,6 +1237,9 @@ export class ContextResolver {
   private async resolveSessionRootFromSubagentManifests(
     conversationId: string,
   ): Promise<string | null> {
+    if (!isSafeId(conversationId)) {
+      return null;
+    }
     const brainDir = path.join(this.antigravityRoot, "brain");
     let dirents;
     try {
