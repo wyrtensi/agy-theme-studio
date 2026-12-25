@@ -17,6 +17,7 @@ import {
   antigravityThemeSchema,
   architecturalSceneLayerSchema,
   bundledAssetRefSchema,
+  effectPlacementSchema,
   isReservedLabel,
   isSafeBundledAssetFile,
   isSafeMetricKey,
@@ -29,6 +30,7 @@ import {
   surfaceModeSchema,
   themePatchSchema,
   themeRecipeSchema,
+  triggerConfigSchema,
   triggerKeySchema,
   validateThemeId,
   waterSurfaceLayerSchema,
@@ -38,8 +40,10 @@ import {
   widgetPositionConfigSchema,
   widgetStyleSchema,
 } from "../src/shared/schema.ts";
+import { DEFAULT_SETTINGS } from "../src/server/store.ts";
 import {
   ANIMATION_KINDS,
+  EFFECT_PLACEMENTS,
   LAYER_TYPES,
   SHADER_KINDS,
   SYNTAX_KEYS,
@@ -610,11 +614,12 @@ describe("schema validation", () => {
     assert.equal(isReservedLabel("Midnight Ridge"), false);
   });
 
-  it("validates full ThemeRecipe with all 18 Prism syntax keys, 16 layer types, 19 animations, and 21 triggers", () => {
+  it("validates full ThemeRecipe with all 18 Prism syntax keys, 16 layer types, 24 animations, 11 placements, and 30 triggers", () => {
     assert.equal(SYNTAX_KEYS.length, 18);
     assert.equal(LAYER_TYPES.length, 16);
-    assert.equal(ANIMATION_KINDS.length, 19);
-    assert.equal(TRIGGER_KEYS.length, 21);
+    assert.equal(ANIMATION_KINDS.length, 24);
+    assert.equal(EFFECT_PLACEMENTS.length, 11);
+    assert.equal(TRIGGER_KEYS.length, 30);
 
     const recipe = makeBaseRecipe();
     recipe.surfaces.home.layers = makeAll16Layers();
@@ -636,6 +641,17 @@ describe("schema validation", () => {
       intensity: 0.3,
       durationMs: 2600,
     };
+    recipe.triggers["toolCall:git"] = {
+      enabled: true,
+      animation: "cometTrace",
+      intensity: 0.36,
+      durationMs: 2200,
+      placement: "topEdge",
+      zoneMode: "alternate",
+      variants: ["cometTrace", "prismSpark"],
+      variationMode: "cycle",
+      hueJitterDeg: 18,
+    };
 
     const parsed = themeRecipeSchema.safeParse(recipe);
     assert.equal(parsed.success, true, parsed.success ? "" : parsed.error.message);
@@ -652,8 +668,16 @@ describe("schema validation", () => {
       "starlightDrift",
       "chromaticWave",
       "liquidCausticEdge",
+      "cometTrace",
+      "rippleRings",
+      "silkVeil",
+      "latticePulse",
+      "prismSpark",
     ] as const) {
       assert.equal(animationKindSchema.safeParse(anim).success, true);
+    }
+    for (const pl of EFFECT_PLACEMENTS) {
+      assert.equal(effectPlacementSchema.safeParse(pl).success, true);
     }
     for (const trig of [
       "firstPromptOfDay",
@@ -662,9 +686,29 @@ describe("schema validation", () => {
       "otherSessionDone",
       "otherSessionError",
       "otherSessionSignal",
+      "toolCall:search",
+      "toolCall:mcp",
+      "toolCall:git",
+      "toolCall:test",
+      "testPassed",
+      "testFailed",
+      "planReady",
+      "swarmActivity",
+      "checkpointCompacted",
     ] as const) {
       assert.equal(triggerKeySchema.safeParse(trig).success, true);
     }
+
+    assert.equal(
+      triggerConfigSchema.safeParse({
+        enabled: true,
+        animation: "cometTrace",
+        intensity: 0.35,
+        durationMs: 2000,
+        hueJitterDeg: 46,
+      }).success,
+      false,
+    );
 
     // Reject out-of-bounds or unsafe values on the 3 new layer schemas
     const [weather, arch, water] = recipe.surfaces.home.layers.slice(-3);
@@ -752,6 +796,7 @@ describe("schema validation", () => {
     });
     assert.equal(settingsRes.success, true);
     if (settingsRes.success) {
+      assert.equal(settingsRes.data.includeChildSessions, true);
       assert.equal(settingsRes.data.reactionScope, "active");
       assert.equal(settingsRes.data.lockedSessionId, null);
       assert.deepEqual(settingsRes.data.crossSessionSignals, {
@@ -762,6 +807,10 @@ describe("schema validation", () => {
         onLongRun: false,
       });
     }
+    assert.equal(DEFAULT_SETTINGS.minSwapGapMs, 250);
+    assert.equal(DEFAULT_SETTINGS.cooldownMs, 1500);
+    assert.equal(DEFAULT_SETTINGS.passiveTranscriptTriggers, true);
+    assert.equal(DEFAULT_SETTINGS.includeChildSessions, true);
 
     const runtimeRes = runtimeStoreSchema.safeParse({
       schemaVersion: 1,

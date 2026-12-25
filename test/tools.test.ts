@@ -248,6 +248,7 @@ describe("MCP tools contract & visibility", () => {
       seedsChanged: boolean;
       publishedStatic: boolean;
       applyHint: string | null;
+      hostPresetHint: string;
     };
 
     assert.equal(data.ok, true);
@@ -256,6 +257,28 @@ describe("MCP tools contract & visibility", () => {
     assert.equal(data.seedsChanged, true);
     assert.equal(data.publishedStatic, true);
     assert.ok(data.applyHint && data.applyHint.includes("Apply"));
+    assert.ok(
+      typeof data.hostPresetHint === "string" &&
+        data.hostPresetHint.includes("AGY Theme Studio"),
+    );
+
+    // Re-applying same theme (seedsChanged === false) STILL returns hostPresetHint
+    const secondApply = await callTool("apply_theme", {
+      themeId: "aurora-silk",
+    });
+    const secondData = secondApply.structuredContent as {
+      ok: boolean;
+      seedsChanged: boolean;
+      applyHint: string | null;
+      hostPresetHint: string;
+    };
+    assert.equal(secondData.ok, true);
+    assert.equal(secondData.seedsChanged, false);
+    assert.equal(secondData.applyHint, null);
+    assert.ok(
+      typeof secondData.hostPresetHint === "string" &&
+        secondData.hostPresetHint.includes("AGY Theme Studio"),
+    );
 
     // Static preset materialized on disk
     assert.ok(
@@ -461,10 +484,15 @@ describe("MCP tools contract & visibility", () => {
     const updRes = await callTool("app_update_settings", {
       language: "ru",
       activeHostMode: "light",
+      includeChildSessions: false,
     });
     assert.equal(
-      (updRes.structuredContent as { settings: { language: string } }).settings.language,
+      (updRes.structuredContent as { settings: { language: string; includeChildSessions?: boolean } }).settings.language,
       "ru",
+    );
+    assert.equal(
+      (updRes.structuredContent as { settings: { includeChildSessions?: boolean } }).settings.includeChildSessions,
+      false,
     );
 
     // App-only: app_preview_svg

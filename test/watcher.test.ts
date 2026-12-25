@@ -1720,4 +1720,344 @@ describe("LiveThemeWatcher", () => {
 
     watcher.stop();
   });
+
+  it("attributes child session events to active session when includeChildSessions is true and parses real Antigravity transcript entries", async () => {
+    const dataDir = makeTempDir("ts-watch-child-data-");
+    const pluginRoot = makeTempDir("ts-watch-child-root-");
+    const agyRoot = makeTempDir("ts-watch-child-agy-");
+    let clock = 2_000_000;
+
+    const store = new PluginStore(dataDir);
+    store.updateSettings({
+      includeChildSessions: true,
+      passiveTranscriptTriggers: true,
+      cooldownMs: 500,
+      minSwapGapMs: 0,
+    });
+
+    const deepIndigo = store.getTheme("deep-indigo")!;
+    deepIndigo.triggers.subagentFinished = {
+      enabled: true,
+      animation: "auroraCurtain",
+      intensity: 0.4,
+      durationMs: 2200,
+      cooldownMs: 500,
+    };
+    deepIndigo.triggers.swarmActivity = {
+      enabled: true,
+      animation: "latticePulse",
+      intensity: 0.36,
+      durationMs: 2200,
+      cooldownMs: 500,
+    };
+    deepIndigo.triggers.checkpointCompacted = {
+      enabled: true,
+      animation: "halo",
+      intensity: 0.35,
+      durationMs: 2200,
+      cooldownMs: 500,
+    };
+    deepIndigo.triggers.contextHigh = {
+      enabled: true,
+      animation: "halo",
+      intensity: 0.38,
+      durationMs: 2200,
+      cooldownMs: 500,
+    };
+    deepIndigo.triggers.toolError = {
+      enabled: true,
+      animation: "dualPulse",
+      intensity: 0.4,
+      durationMs: 2200,
+      cooldownMs: 500,
+    };
+    deepIndigo.triggers.planReady = {
+      enabled: true,
+      animation: "silkVeil",
+      intensity: 0.36,
+      durationMs: 2400,
+      cooldownMs: 500,
+    };
+    store.saveTheme(deepIndigo);
+
+    const parentId = "parent-chat-1";
+    const childId = "child-worker-1";
+    writeAnnotation(agyRoot, parentId, "Parent Session", clock);
+    const logsDir = path.join(agyRoot, "brain", parentId, ".system_generated", "logs");
+    mkdirSync(logsDir, { recursive: true });
+    const transcriptPath = path.join(logsDir, "transcript.jsonl");
+    writeFileSync(transcriptPath, "", "utf8");
+
+    store.saveRuntime({
+      schemaVersion: 1,
+      updatedAt: clock,
+      lastActiveConversationId: parentId,
+      conversations: {
+        [parentId]: {
+          conversationId: parentId,
+          workspacePaths: [],
+          baseStatus: "working",
+          statusChangedAt: clock,
+          lastEventAt: clock,
+          pulse: null,
+        },
+        [childId]: {
+          conversationId: childId,
+          parentConversationId: parentId,
+          isSubagent: true,
+          workspacePaths: [],
+          baseStatus: "working",
+          statusChangedAt: clock,
+          lastEventAt: clock,
+          pulse: null,
+        },
+      },
+    });
+
+    const contextResolver = new ContextResolver({ antigravityRoot: agyRoot });
+    const materializer = new ThemeMaterializer(store, pluginRoot, {
+      minSwapGapMs: 0,
+      now: () => clock,
+    });
+    const watcher = new LiveThemeWatcher({
+      store,
+      contextResolver,
+      materializer,
+      antigravityRoot: agyRoot,
+      now: () => clock,
+    });
+
+    // Seed statuses silently on boot
+    await watcher.reconcileNow();
+    await watcher.pollPassiveTranscript();
+
+    // 1. Child finishes -> attributed as subagentFinished (NOT otherSessionDone!)
+    clock += 1000;
+    store.saveRuntime({
+      schemaVersion: 1,
+      updatedAt: clock,
+      lastActiveConversationId: parentId,
+      conversations: {
+        [parentId]: {
+          conversationId: parentId,
+          workspacePaths: [],
+          baseStatus: "working",
+          statusChangedAt: clock - 1000,
+          lastEventAt: clock - 1000,
+          pulse: null,
+        },
+        [childId]: {
+          conversationId: childId,
+          parentConversationId: parentId,
+          isSubagent: true,
+          workspacePaths: [],
+          baseStatus: "done",
+          statusChangedAt: clock,
+          lastEventAt: clock,
+          pulse: null,
+        },
+      },
+    });
+    const childDoneSnap = await watcher.reconcileNow();
+    assert.equal(childDoneSnap.activePulse?.trigger, "subagentFinished");
+
+    // 2. Real Antigravity transcript entries: CHECKPOINT -> checkpointCompacted
+    clock += 3000;
+    appendFileSync(
+      transcriptPath,
+      `${JSON.stringify({ type: "CHECKPOINT", summary: "Compacted context" })}\n`,
+      "utf8",
+    );
+    const cpSnap = await watcher.pollPassiveTranscript();
+    assert.equal(cpSnap?.activePulse?.trigger, "checkpointCompacted");
+
+    // 3. GENERIC with exit_code !== 0 -> toolError
+    clock += 3000;
+    appendFileSync(
+      transcriptPath,
+      `${JSON.stringify({ type: "GENERIC", exit_code: 2, output: "failed" })}\n`,
+      "utf8",
+    );
+    const genericErrSnap = await watcher.pollPassiveTranscript();
+    assert.equal(genericErrSnap?.activePulse?.trigger, "toolError");
+
+    // 4. PLANNER_RESPONSE with high input_tokens + cache_read_tokens -> contextHigh
+    clock += 3000;
+    appendFileSync(
+      transcriptPath,
+      `${JSON.stringify({ type: "PLANNER_RESPONSE", input_tokens: 120000, cache_read_tokens: 60000, tool_calls: [{ name: "exit_plan_mode" }] })}\n`,
+      "utf8",
+    );
+    const ctxSnap = await watcher.pollPassiveTranscript();
+    assert.equal(ctxSnap?.activePulse?.trigger, "contextHigh");
+
+    // 5. PLANNER_RESPONSE with exit_plan_mode tool call -> planReady
+    clock += 3000;
+    appendFileSync(
+      transcriptPath,
+      `${JSON.stringify({ type: "PLANNER_RESPONSE", input_tokens: 1000, tool_calls: [{ name: "exit_plan_mode" }] })}\n`,
+      "utf8",
+    );
+    const planSnap = await watcher.pollPassiveTranscript();
+    assert.equal(planSnap?.activePulse?.trigger, "planReady");
+
+    watcher.stop();
+  });
+
+  it("resolves stateful variants (cycle, random, escalate), zone alternation, and deterministic hue jitter", async () => {
+    const dataDir = makeTempDir("ts-watch-var-data-");
+    const pluginRoot = makeTempDir("ts-watch-var-root-");
+    const agyRoot = makeTempDir("ts-watch-var-agy-");
+    let clock = 3_000_000;
+
+    const store = new PluginStore(dataDir);
+    store.updateSettings({
+      activeHostMode: "dark",
+      cooldownMs: 0,
+      minSwapGapMs: 0,
+    });
+
+    const deepIndigo = store.getTheme("deep-indigo")!;
+    deepIndigo.triggers.messageSent = {
+      enabled: true,
+      accentColor: "#6c8cff",
+      animation: "waterRippleUp",
+      intensity: 0.4,
+      durationMs: 2400,
+      cooldownMs: 0,
+      placement: "bothRails",
+      zoneMode: "alternate",
+      variants: ["cometTrace", "rippleRings", "prismSpark"],
+      variationMode: "cycle",
+      hueJitterDeg: 24,
+    };
+    deepIndigo.triggers.swarmActivity = {
+      enabled: true,
+      accentColor: "#6c8cff",
+      animation: "latticePulse",
+      intensity: 0.4,
+      durationMs: 2400,
+      cooldownMs: 0,
+      variants: ["prismSpark", "rippleRings", "latticePulse"],
+      variationMode: "escalate",
+    };
+    store.saveTheme(deepIndigo);
+
+    const convId = "var-chat";
+    writeAnnotation(agyRoot, convId, "Var Chat", clock);
+
+    const contextResolver = new ContextResolver({ antigravityRoot: agyRoot });
+    const materializer = new ThemeMaterializer(store, pluginRoot, {
+      minSwapGapMs: 0,
+      now: () => clock,
+    });
+    const watcher = new LiveThemeWatcher({
+      store,
+      contextResolver,
+      materializer,
+      antigravityRoot: agyRoot,
+      now: () => clock,
+    });
+
+    const readRenderedSvg = (): string => {
+      const liveJson = JSON.parse(
+        readFileSync(path.join(pluginRoot, "themes", "live-dark.json"), "utf8"),
+      ) as ThemePluginJson;
+      const src = liveJson.wallpapers?.chat?.src?.endsWith(".svg")
+        ? liveJson.wallpapers.chat.src
+        : liveJson.wallpapers!.chatColumn!.src;
+      return readFileSync(path.join(pluginRoot, src), "utf8");
+    };
+
+    const fireRuntimePulse = async (nonce: string, trigger: "messageSent" | "swarmActivity") => {
+      store.saveRuntime({
+        schemaVersion: 1,
+        updatedAt: clock,
+        lastActiveConversationId: convId,
+        conversations: {
+          [convId]: {
+            conversationId: convId,
+            workspacePaths: [],
+            baseStatus: "working",
+            statusChangedAt: clock,
+            lastEventAt: clock,
+            pulse: {
+              nonce,
+              trigger,
+              animation: "waterRippleUp",
+              durationMs: 2400,
+              createdAt: clock,
+              expiresAt: clock + 2400,
+            },
+          },
+        },
+      });
+      await watcher.reconcileNow();
+      return readRenderedSvg();
+    };
+
+    // 1. cycle + alternate zone + deterministic hue jitter
+    const svg1 = await fireRuntimePulse("var-n-1", "messageSent");
+    assert.ok(svg1.includes('data-effect-animation="cometTrace"'));
+    assert.ok(svg1.includes('data-effect-placement="leftRail"'));
+
+    clock += 500;
+    const svg2 = await fireRuntimePulse("var-n-2", "messageSent");
+    assert.ok(svg2.includes('data-effect-animation="rippleRings"'));
+    assert.ok(svg2.includes('data-effect-placement="rightRail"'));
+
+    clock += 500;
+    const svg3 = await fireRuntimePulse("var-n-3", "messageSent");
+    assert.ok(svg3.includes('data-effect-animation="prismSpark"'));
+    assert.ok(svg3.includes('data-effect-placement="leftRail"'));
+
+    // 2. escalate steps up through variants during rapid bursts, then resets after >15s quiet
+    clock += 1000;
+    const esc1 = await fireRuntimePulse("esc-1", "swarmActivity");
+    assert.ok(esc1.includes('data-effect-animation="prismSpark"'));
+
+    clock += 1000;
+    const esc2 = await fireRuntimePulse("esc-2", "swarmActivity");
+    assert.ok(esc2.includes('data-effect-animation="rippleRings"'));
+
+    clock += 1000;
+    const esc3 = await fireRuntimePulse("esc-3", "swarmActivity");
+    assert.ok(esc3.includes('data-effect-animation="latticePulse"'));
+
+    clock += 20_000;
+    const escReset = await fireRuntimePulse("esc-4", "swarmActivity");
+    assert.ok(escReset.includes('data-effect-animation="prismSpark"'));
+
+    // 3. random non-repeating picks different animation on consecutive pulses
+    const updatedRecipe = store.getTheme("deep-indigo")!;
+    updatedRecipe.triggers.swarmActivity = {
+      enabled: true,
+      accentColor: "#6c8cff",
+      animation: "latticePulse",
+      intensity: 0.4,
+      durationMs: 2400,
+      cooldownMs: 0,
+      variants: ["cometTrace", "silkVeil"],
+      variationMode: "random",
+      zoneMode: "random",
+    };
+    store.saveTheme(updatedRecipe);
+
+    clock += 1000;
+    const rnd1 = await fireRuntimePulse("rnd-1", "swarmActivity");
+    const anim1 = rnd1.includes('data-effect-animation="cometTrace"')
+      ? "cometTrace"
+      : "silkVeil";
+    clock += 1000;
+    const rnd2 = await fireRuntimePulse("rnd-2", "swarmActivity");
+    const anim2 = rnd2.includes('data-effect-animation="cometTrace"')
+      ? "cometTrace"
+      : "silkVeil";
+    assert.notEqual(anim2, anim1);
+
+    // 4. start() attaches runtime stat poll & transcript watcher and stop() cleans them up cleanly
+    watcher.start();
+    await watcher.reconcileNow();
+    watcher.stop();
+  });
 });

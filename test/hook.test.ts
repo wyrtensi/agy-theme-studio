@@ -13,7 +13,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { processHookEvent } from "../src/hook/index.ts";
+import {
+  classifyHookToolTrigger,
+  processHookEvent,
+} from "../src/hook/index.ts";
 import { runtimeStoreSchema } from "../src/shared/schema.ts";
 import type { RuntimeStore } from "../src/shared/types.ts";
 
@@ -138,6 +141,7 @@ describe("processHookEvent", () => {
       },
       first.next,
       12_500,
+      4000,
     );
     assert.equal(withinCooldown.changed, false);
     assert.equal(
@@ -155,6 +159,7 @@ describe("processHookEvent", () => {
       },
       first.next,
       13_000,
+      4000,
     );
     assert.equal(followUp.changed, false);
     assert.equal(
@@ -172,6 +177,7 @@ describe("processHookEvent", () => {
       },
       first.next,
       14_000,
+      4000,
     );
     assert.equal(afterCooldown.changed, true);
     const conv4 = afterCooldown.next.conversations["conv-1"];
@@ -189,6 +195,7 @@ describe("processHookEvent", () => {
       },
       afterCooldown.next,
       15_000,
+      4000,
     );
     const quickRestart = processHookEvent(
       {
@@ -199,6 +206,7 @@ describe("processHookEvent", () => {
       },
       stopped.next,
       16_000,
+      4000,
     );
     assert.equal(quickRestart.changed, true);
     assert.equal(quickRestart.next.conversations["conv-1"]?.baseStatus, "working");
@@ -312,6 +320,186 @@ describe("processHookEvent", () => {
     );
     assert.equal(systemRes.changed, true);
     assert.equal(systemRes.next.conversations["conv-sys"]?.pulse, null);
+  });
+
+  it("handles PreToolUse, PostToolUse, PostInvocation, and richer Stop reasons with full tool classification", () => {
+    // 1. Tool classification across all 10 categories
+    assert.equal(classifyHookToolTrigger("run_command", { CommandLine: "ls -la" }), "toolCall:command");
+    assert.equal(classifyHookToolTrigger("run_command", { CommandLine: "git status -s" }), "toolCall:git");
+    assert.equal(classifyHookToolTrigger("run_command", { CommandLine: "npm.cmd test" }), "toolCall:test");
+    assert.equal(classifyHookToolTrigger("run_command", { CommandLine: "pytest -q" }), "toolCall:test");
+    assert.equal(classifyHookToolTrigger("run_command", { CommandLine: "cargo test" }), "toolCall:test");
+    assert.equal(classifyHookToolTrigger("edit_file"), "toolCall:edit");
+    assert.equal(classifyHookToolTrigger("browser_subagent"), "toolCall:browser");
+    assert.equal(classifyHookToolTrigger("invoke_subagent"), "toolCall:subagent");
+    assert.equal(classifyHookToolTrigger("grep_search"), "toolCall:search");
+    assert.equal(classifyHookToolTrigger("call_mcp_tool"), "toolCall:mcp");
+    assert.equal(classifyHookToolTrigger("swarm"), "swarmActivity");
+    assert.equal(classifyHookToolTrigger("post_message"), "swarmActivity");
+    assert.equal(classifyHookToolTrigger("exit_plan_mode"), "planReady");
+
+    // 2. PreToolUse emits immediate tool pulse
+    const preGit = processHookEvent(
+      {
+        hook_event_name: "PreToolUse",
+        conversation_id: "conv-tools",
+        tool_name: "run_command",
+        tool_input: { CommandLine: "git diff --stat" },
+      },
+      emptyRuntime(),
+      10_000,
+    );
+    assert.equal(preGit.changed, true);
+    assert.equal(preGit.next.conversations["conv-tools"]?.baseStatus, "working");
+    assert.equal(preGit.next.conversations["conv-tools"]?.pulse?.trigger, "toolCall:git");
+
+    // 3. PostToolUse emits testPassed / testFailed / toolError / subagentFinished immediately
+    const postTestPass = processHookEvent(
+      {
+        hook_event_name: "PostToolUse",
+        conversation_id: "conv-tools",
+        tool_name: "run_command",
+        tool_input: { CommandLine: "vitest run" },
+        exit_code: 0,
+      },
+      preGit.next,
+      11_000,
+    );
+    assert.equal(postTestPass.changed, true);
+    assert.equal(postTestPass.next.conversations["conv-tools"]?.pulse?.trigger, "testPassed");
+
+    const postTestFail = processHookEvent(
+      {
+        hook_event_name: "PostToolUse",
+        conversation_id: "conv-tools",
+        tool_name: "run_command",
+        tool_input: { CommandLine: "npm test" },
+        exit_code: 1,
+      },
+      postTestPass.next,
+      12_000,
+    );
+    assert.equal(postTestFail.changed, true);
+    assert.equal(postTestFail.next.conversations["conv-tools"]?.pulse?.trigger, "testFailed");
+
+    const postToolErr = processHookEvent(
+      {
+        hook_event_name: "PostToolUse",
+        conversation_id: "conv-tools",
+        tool_name: "run_command",
+        tool_input: { CommandLine: "node bad.js" },
+        is_error: true,
+      },
+      postTestFail.next,
+      13_000,
+    );
+    assert.equal(postToolErr.changed, true);
+    assert.equal(postToolErr.next.conversations["conv-tools"]?.pulse?.trigger, "toolError");
+
+    const postSub = processHookEvent(
+      {
+        hook_event_name: "PostToolUse",
+        conversation_id: "conv-tools",
+        tool_name: "invoke_subagent",
+      },
+      postToolErr.next,
+      14_000,
+    );
+    assert.equal(postSub.changed, true);
+    assert.equal(postSub.next.conversations["conv-tools"]?.pulse?.trigger, "subagentFinished");
+
+    // Benign successful edit PostToolUse skips disk write
+    const postBenign = processHookEvent(
+      {
+        hook_event_name: "PostToolUse",
+        conversation_id: "conv-tools",
+        tool_name: "edit_file",
+      },
+      postSub.next,
+      14_500,
+    );
+    assert.equal(postBenign.changed, false);
+
+    // 4. PostInvocation handles continuationActive and fullyIdle
+    const postInvContinue = processHookEvent(
+      {
+        hook_event_name: "PostInvocation",
+        conversation_id: "conv-tools",
+        continuationActive: true,
+      },
+      postSub.next,
+      15_000,
+    );
+    assert.equal(postInvContinue.changed, false);
+
+    const postInvIdle = processHookEvent(
+      {
+        hook_event_name: "PostInvocation",
+        conversation_id: "conv-tools",
+        fullyIdle: true,
+      },
+      postSub.next,
+      16_000,
+    );
+    assert.equal(postInvIdle.changed, true);
+    assert.equal(postInvIdle.next.conversations["conv-tools"]?.baseStatus, "done");
+
+    // 5. Richer Stop reasons: MAX_INVOCATIONS, MAX_TOKEN_BUDGET_EXCEEDED, continuationActive
+    const stopCont = processHookEvent(
+      {
+        event: "Stop",
+        conversationId: "conv-tools",
+        terminationReason: "NO_TOOL_CALL",
+        continuationActive: true,
+        fullyIdle: false,
+      },
+      postSub.next,
+      17_000,
+    );
+    assert.equal(stopCont.next.conversations["conv-tools"]?.baseStatus, "working");
+
+    const stopMaxInv = processHookEvent(
+      {
+        event: "Stop",
+        conversationId: "conv-tools",
+        terminationReason: "MAX_INVOCATIONS",
+      },
+      postSub.next,
+      18_000,
+    );
+    assert.equal(stopMaxInv.next.conversations["conv-tools"]?.baseStatus, "canceled");
+
+    const stopBudget = processHookEvent(
+      {
+        event: "Stop",
+        conversationId: "conv-tools",
+        terminationReason: "MAX_TOKEN_BUDGET_EXCEEDED",
+      },
+      postSub.next,
+      19_000,
+    );
+    assert.equal(stopBudget.next.conversations["conv-tools"]?.baseStatus, "error");
+    assert.equal(stopBudget.next.conversations["conv-tools"]?.pulse?.trigger, "contextHigh");
+
+    // 6. Verify hooks.json registers all 6 native hooks with exact matcher and timeout: 5
+    const hooksJson = JSON.parse(
+      readFileSync(path.join(projectRoot, "hooks.json"), "utf8"),
+    ) as Record<string, Record<string, Array<{ type: string; command: string; matcher?: string; timeout: number }>>>;
+    const lifecycle = hooksJson["agy-theme-studio-lifecycle"];
+    assert.ok(lifecycle);
+    for (const hookName of [
+      "SessionStart",
+      "PreInvocation",
+      "PreToolUse",
+      "PostToolUse",
+      "PostInvocation",
+      "Stop",
+    ]) {
+      assert.ok(Array.isArray(lifecycle[hookName]), `Missing hook ${hookName}`);
+      assert.equal(lifecycle[hookName]![0]?.timeout, 5);
+    }
+    assert.ok(lifecycle.PreToolUse![0]?.matcher?.includes("exit_plan_mode"));
+    assert.ok(lifecycle.PostToolUse![0]?.matcher?.includes("call_mcp_tool"));
   });
 });
 

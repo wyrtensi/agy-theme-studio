@@ -10,14 +10,18 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { fallbackColorForTrigger, shiftHexHue } from "../engine/effects.ts";
 import { ThemeMaterializer } from "../engine/materializer.ts";
+import { classifyHookToolTrigger } from "../hook/index.ts";
 import { ContextResolver, type ActiveContext } from "./context.ts";
 import { ExternalDataManager } from "./datasources.ts";
 import { resolvePinnedPreset } from "./pins.ts";
 import { PluginStore } from "./store.ts";
 import { resolveAntigravityRoot } from "../shared/paths.ts";
 import type {
+  AnimationKind,
   BaseStatus,
+  EffectPlacement,
   EffectPulse,
   PinScope,
   RuntimeConversationState,
@@ -70,25 +74,23 @@ export interface ReconcileNowOptions {
   source?: "annotations" | "runtime" | "manual" | "widgets";
 }
 
-const DEFAULT_ANNOTATIONS_DEBOUNCE_MS = 120;
-const DEFAULT_RUNTIME_DEBOUNCE_MS = 15;
+const DEFAULT_ANNOTATIONS_DEBOUNCE_MS = 40;
+const DEFAULT_RUNTIME_DEBOUNCE_MS = 8;
 const ANNOTATIONS_CACHE_TTL_MS = 10_000;
 const MAX_TRACKED_PULSE_NONCES = 64;
 const MAX_TRACKED_UPGRADED_PULSES = 16;
 const MAX_TRACKED_CONVERSATIONS = 100;
-const PASSIVE_TRANSCRIPT_POLL_MS = 2500;
+const PASSIVE_TRANSCRIPT_POLL_MS = 1500;
+const RUNTIME_STAT_POLL_MS = 350;
+const TRANSCRIPT_WATCH_DEBOUNCE_MS = 60;
 const MAX_TRANSCRIPT_TAIL_BYTES = 128 * 1024;
 const SESSION_START_FRESHNESS_MS = 10_000;
 const CROSS_SESSION_FRESHNESS_MS = 15_000;
 const BURST_WINDOW_MS = 20_000;
 const BURST_MIN_EVENTS = 4;
 const DEFAULT_BURST_COOLDOWN_MS = 30_000;
-
-type PassiveToolTriggerKey =
-  | "toolCall:command"
-  | "toolCall:edit"
-  | "toolCall:browser"
-  | "toolCall:subagent";
+const ESCALATE_BURST_WINDOW_MS = 15_000;
+const DEFAULT_CONTEXT_WINDOW_TOKENS = 200_000;
 
 const PASSIVE_URGENT_TRIGGERS: ReadonlySet<TriggerKey> = new Set<TriggerKey>([
   "messageSent",
@@ -103,6 +105,15 @@ const PASSIVE_URGENT_TRIGGERS: ReadonlySet<TriggerKey> = new Set<TriggerKey>([
   "toolCall:edit",
   "toolCall:browser",
   "toolCall:subagent",
+  "toolCall:search",
+  "toolCall:mcp",
+  "toolCall:git",
+  "toolCall:test",
+  "testPassed",
+  "testFailed",
+  "planReady",
+  "swarmActivity",
+  "checkpointCompacted",
   "burstActivity",
   "otherSessionDone",
   "otherSessionError",
@@ -169,50 +180,6 @@ function mergeReconcileOptions(
   };
 }
 
-const COMMAND_TOOLS = new Set([
-  "run_command",
-  "command_status",
-  "send_command_input",
-  "bash",
-  "shell",
-  "shell_exec",
-  "terminal",
-  "powershell",
-  "exec_command",
-]);
-
-const EDIT_TOOLS = new Set([
-  "edit_file",
-  "write_file",
-  "write_to_file",
-  "replace_file_content",
-  "multi_replace_file_content",
-  "apply_patch",
-  "patch_file",
-  "str_replace_editor",
-]);
-
-const BROWSER_TOOLS = new Set([
-  "browser",
-  "browser_subagent",
-  "chrome-devtools",
-  "chrome_devtools",
-  "navigate_page",
-  "click",
-  "take_screenshot",
-  "take_snapshot",
-  "fill",
-  "hover",
-  "evaluate_script",
-]);
-
-const SUBAGENT_TOOLS = new Set([
-  "invoke_subagent",
-  "swarm",
-  "run_workflow",
-  "spawn_agent",
-]);
-
 const SUBAGENT_COMPLETE_TYPES = new Set([
   "subagent_completed",
   "subagent_complete",
@@ -261,10 +228,63 @@ const TOOL_RESPONSE_ITEM_TYPES = new Set([
 
 const USER_PROMPT_TYPES = new Set([
   "user",
+  "user_input",
   "user_prompt",
   "user_message",
   "human",
 ]);
+
+function fnv1a32(input: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+function deterministicHueShiftDeg(nonce: string, maxJitterDeg: number): number {
+  const clamped = Math.min(45, Math.max(0, maxJitterDeg));
+  if (clamped <= 0) return 0;
+  const h = fnv1a32(nonce);
+  const unit = (h % 10001) / 5000 - 1; // [-1, 1]
+  return unit * clamped;
+}
+
+function zonePoolForPlacement(
+  basePlacement: EffectPlacement | undefined,
+): readonly EffectPlacement[] {
+  switch (basePlacement) {
+    case "leftRail":
+    case "rightRail":
+    case "bothRails":
+      return ["leftRail", "rightRail"];
+    case "corners":
+    case "topCorners":
+    case "bottomCorners":
+      return ["topCorners", "bottomCorners", "corners"];
+    case "composerBottom":
+    case "topEdge":
+      return ["composerBottom", "topEdge"];
+    default:
+      return ["composerBottom", "topEdge", "leftRail", "rightRail", "corners"];
+  }
+}
+
+function parseMaybeJsonArgs(raw: unknown): unknown {
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("{")) {
+      try {
+        return JSON.parse(trimmed);
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
+  }
+  return raw;
+}
 
 function localDayKey(nowMs: number): string {
   const d = new Date(nowMs);
@@ -274,60 +294,8 @@ function localDayKey(nowMs: number): string {
   return `${year}-${month}-${day}`;
 }
 
-function classifyToolName(rawName: string): PassiveToolTriggerKey | null {
-  const lower = rawName.trim().toLowerCase();
-  if (!lower) return null;
-
-  const lastSegment = lower.split(/[:/]/).pop() ?? lower;
-
-  // Check browser BEFORE subagent so "browser_subagent" maps to toolCall:browser.
-  if (
-    BROWSER_TOOLS.has(lower) ||
-    BROWSER_TOOLS.has(lastSegment) ||
-    lower.includes("chrome-devtools") ||
-    lower.includes("chrome_devtools") ||
-    lower.includes("browser_subagent") ||
-    lower.startsWith("browser_") ||
-    lower.startsWith("browser.") ||
-    lower.startsWith("browser:")
-  ) {
-    return "toolCall:browser";
-  }
-
-  if (
-    COMMAND_TOOLS.has(lower) ||
-    COMMAND_TOOLS.has(lastSegment) ||
-    lower.includes("run_command") ||
-    lower.endsWith("_bash") ||
-    lower.endsWith("_shell") ||
-    lower.endsWith("_terminal")
-  ) {
-    return "toolCall:command";
-  }
-
-  if (
-    EDIT_TOOLS.has(lower) ||
-    EDIT_TOOLS.has(lastSegment) ||
-    lower.includes("replace_file_content") ||
-    lower.includes("edit_file") ||
-    lower.includes("write_file")
-  ) {
-    return "toolCall:edit";
-  }
-
-  if (
-    SUBAGENT_TOOLS.has(lower) ||
-    SUBAGENT_TOOLS.has(lastSegment) ||
-    lower.includes("invoke_subagent") ||
-    lower.includes("run_workflow") ||
-    lower === "swarm" ||
-    lower.startsWith("swarm:") ||
-    lower.startsWith("swarm_")
-  ) {
-    return "toolCall:subagent";
-  }
-
-  return null;
+function classifyToolName(rawName: string, toolInput?: unknown): TriggerKey | null {
+  return classifyHookToolTrigger(rawName, parseMaybeJsonArgs(toolInput));
 }
 
 interface TraversedTranscriptNode {
@@ -571,14 +539,19 @@ export class LiveThemeWatcher {
   private annotationsAvailable = false;
   private annotationsWatcher: FSWatcher | null = null;
   private dataWatcher: FSWatcher | null = null;
+  private transcriptWatcher: FSWatcher | null = null;
+  private watchedTranscriptConvId: string | null = null;
   private annotationsTimer: ReturnType<typeof setTimeout> | null = null;
   private runtimeTimer: ReturnType<typeof setTimeout> | null = null;
+  private transcriptDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private widgetsTimer: ReturnType<typeof setTimeout> | null = null;
   private autoReturnTimer: ReturnType<typeof setTimeout> | null = null;
   private workingTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private pulseExpireTimer: ReturnType<typeof setTimeout> | null = null;
   private deferredRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private passiveTranscriptTimer: ReturnType<typeof setInterval> | null = null;
+  private runtimeStatTimer: ReturnType<typeof setInterval> | null = null;
+  private lastRuntimeStatSig: string | null = null;
 
   private manualPulse: EffectPulse | null = null;
   private reconcileInFlight: Promise<LiveRuntimeSnapshot> | null = null;
@@ -594,9 +567,22 @@ export class LiveThemeWatcher {
     light: new Set<string>(),
   };
   private readonly transcriptOffsets = new Map<string, number>();
+  private readonly lastTranscriptToolWasTest = new Map<string, boolean>();
   private readonly firedMilestones = new Map<string, Set<number>>();
   private readonly contextHighAlerted = new Set<string>();
   private readonly lastTriggerFiredAt = new Map<string, number>();
+  private readonly variantCursor = new Map<TriggerKey, number>();
+  private readonly lastChosenVariant = new Map<TriggerKey, AnimationKind>();
+  private readonly triggerBurstCounts = new Map<
+    TriggerKey,
+    { count: number; lastAt: number }
+  >();
+  private readonly zoneCursor = new Map<TriggerKey, number>();
+  private readonly lastChosenZone = new Map<TriggerKey, EffectPlacement>();
+  private readonly resolvedPulseVariations = new Map<
+    string,
+    { animation: AnimationKind; placement?: EffectPlacement }
+  >();
   private lastObservedConversationId: string | null = null;
   private readonly seenSessionStarts = new Map<string, number>();
   private lastFirstPromptDayKey: string | null = null;
@@ -716,6 +702,10 @@ export class LiveThemeWatcher {
         this.attachWatchers();
       }
       this.syncPassiveTranscriptPolling(settings);
+      this.syncTranscriptWatcher(
+        this.snapshot.activeContext?.conversationId ?? null,
+        settings,
+      );
     } else {
       this.detachWatchers();
       this.clearTimers();
@@ -806,7 +796,107 @@ export class LiveThemeWatcher {
       // Data dir might not exist yet; manual reconcile calls still work cleanly.
     }
 
-    this.syncPassiveTranscriptPolling(this.store.loadSettings());
+    const currentSettings = this.store.loadSettings();
+    this.lastRuntimeStatSig = this.readRuntimeStatSig();
+    if (!this.runtimeStatTimer) {
+      this.runtimeStatTimer = setInterval(() => {
+        if (!this.running || this.stopped) return;
+        const sig = this.readRuntimeStatSig();
+        if (sig !== null && sig !== this.lastRuntimeStatSig) {
+          this.lastRuntimeStatSig = sig;
+          this.scheduleRuntimeReconcile();
+        }
+      }, RUNTIME_STAT_POLL_MS);
+      this.runtimeStatTimer.unref();
+    }
+
+    this.syncPassiveTranscriptPolling(currentSettings);
+    this.syncTranscriptWatcher(
+      this.snapshot.activeContext?.conversationId ?? null,
+      currentSettings,
+    );
+  }
+
+  private readRuntimeStatSig(): string | null {
+    try {
+      const st = statSync(this.store.runtimePath);
+      if (!st.isFile()) return null;
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return null;
+    }
+  }
+
+  private closeTranscriptWatcher(): void {
+    if (this.transcriptWatcher) {
+      try {
+        this.transcriptWatcher.close();
+      } catch {
+        // ignore
+      }
+      this.transcriptWatcher = null;
+    }
+    this.watchedTranscriptConvId = null;
+  }
+
+  private syncTranscriptWatcher(
+    convId: string | null,
+    settings: SettingsStore,
+  ): void {
+    if (
+      !this.running ||
+      this.stopped ||
+      !settings.watcherEnabled ||
+      !settings.passiveTranscriptTriggers ||
+      !convId
+    ) {
+      this.closeTranscriptWatcher();
+      return;
+    }
+
+    if (this.watchedTranscriptConvId === convId && this.transcriptWatcher) {
+      return;
+    }
+
+    this.closeTranscriptWatcher();
+
+    const transcriptPath = path.join(
+      this.antigravityRoot,
+      "brain",
+      convId,
+      ".system_generated",
+      "logs",
+      "transcript.jsonl",
+    );
+    if (!existsSync(transcriptPath)) {
+      return;
+    }
+
+    try {
+      const tw = watch(transcriptPath, () => {
+        if (!this.running || this.stopped) return;
+        if (this.transcriptDebounceTimer) {
+          clearTimeout(this.transcriptDebounceTimer);
+        }
+        this.transcriptDebounceTimer = setTimeout(() => {
+          this.transcriptDebounceTimer = null;
+          if (this.running && !this.stopped) {
+            void this.pollPassiveTranscript();
+          }
+        }, TRANSCRIPT_WATCH_DEBOUNCE_MS);
+        this.transcriptDebounceTimer.unref();
+      });
+      tw.on("error", () => {
+        if (this.transcriptWatcher === tw) {
+          this.closeTranscriptWatcher();
+        }
+      });
+      tw.unref();
+      this.transcriptWatcher = tw;
+      this.watchedTranscriptConvId = convId;
+    } catch {
+      this.closeTranscriptWatcher();
+    }
   }
 
   private detachWatchers(): void {
@@ -826,6 +916,11 @@ export class LiveThemeWatcher {
       }
       this.dataWatcher = null;
     }
+    this.closeTranscriptWatcher();
+    if (this.runtimeStatTimer) {
+      clearInterval(this.runtimeStatTimer);
+      this.runtimeStatTimer = null;
+    }
     if (this.passiveTranscriptTimer) {
       clearInterval(this.passiveTranscriptTimer);
       this.passiveTranscriptTimer = null;
@@ -840,6 +935,10 @@ export class LiveThemeWatcher {
     if (this.runtimeTimer) {
       clearTimeout(this.runtimeTimer);
       this.runtimeTimer = null;
+    }
+    if (this.transcriptDebounceTimer) {
+      clearTimeout(this.transcriptDebounceTimer);
+      this.transcriptDebounceTimer = null;
     }
     if (this.widgetsTimer) {
       clearTimeout(this.widgetsTimer);
@@ -1027,18 +1126,111 @@ export class LiveThemeWatcher {
     return undefined;
   }
 
+  private resolveStatefulVariation(
+    nonce: string,
+    trigger: TriggerKey,
+    baseAnimation: AnimationKind,
+    cfg: TriggerConfig | undefined,
+    pulseOverrides: {
+      placement?: EffectPlacement;
+      zoneMode?: TriggerConfig["zoneMode"];
+      variants?: AnimationKind[];
+      variationMode?: TriggerConfig["variationMode"];
+    },
+    nowMs: number,
+  ): { animation: AnimationKind; placement?: EffectPlacement } {
+    const cacheKey = `${nonce}:${trigger}`;
+    const cached = this.resolvedPulseVariations.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const variants =
+      pulseOverrides.variants && pulseOverrides.variants.length > 0
+        ? pulseOverrides.variants
+        : cfg?.variants && cfg.variants.length > 0
+          ? cfg.variants
+          : null;
+    const variationMode =
+      pulseOverrides.variationMode ?? cfg?.variationMode ?? "fixed";
+
+    let chosenAnimation: AnimationKind = baseAnimation;
+    if (variants && variants.length > 0 && variationMode !== "fixed") {
+      if (variants.length === 1) {
+        chosenAnimation = variants[0]!;
+      } else if (variationMode === "cycle") {
+        const idx = this.variantCursor.get(trigger) ?? 0;
+        chosenAnimation = variants[idx % variants.length]!;
+        this.variantCursor.set(trigger, idx + 1);
+      } else if (variationMode === "random") {
+        const prev = this.lastChosenVariant.get(trigger);
+        const pool = variants.filter((v) => v !== prev);
+        const activePool = pool.length > 0 ? pool : variants;
+        chosenAnimation =
+          activePool[Math.floor(Math.random() * activePool.length)]!;
+        this.lastChosenVariant.set(trigger, chosenAnimation);
+      } else if (variationMode === "escalate") {
+        const prevBurst = this.triggerBurstCounts.get(trigger);
+        const count =
+          prevBurst && nowMs - prevBurst.lastAt <= ESCALATE_BURST_WINDOW_MS
+            ? prevBurst.count + 1
+            : 0;
+        this.triggerBurstCounts.set(trigger, { count, lastAt: nowMs });
+        const idx = Math.min(count, variants.length - 1);
+        chosenAnimation = variants[idx]!;
+      }
+    }
+
+    const basePlacement = pulseOverrides.placement ?? cfg?.placement;
+    const zoneMode = pulseOverrides.zoneMode ?? cfg?.zoneMode ?? "fixed";
+    let chosenPlacement: EffectPlacement | undefined = basePlacement;
+
+    if (zoneMode !== "fixed") {
+      const pool = zonePoolForPlacement(basePlacement);
+      if (zoneMode === "alternate") {
+        const idx = this.zoneCursor.get(trigger) ?? 0;
+        chosenPlacement = pool[idx % pool.length]!;
+        this.zoneCursor.set(trigger, idx + 1);
+      } else if (zoneMode === "random") {
+        const prev = this.lastChosenZone.get(trigger);
+        const filtered = pool.filter((z) => z !== prev);
+        const activePool = filtered.length > 0 ? filtered : pool;
+        chosenPlacement =
+          activePool[Math.floor(Math.random() * activePool.length)]!;
+        this.lastChosenZone.set(trigger, chosenPlacement);
+      }
+    }
+
+    const resolved = {
+      animation: chosenAnimation,
+      ...(chosenPlacement !== undefined ? { placement: chosenPlacement } : {}),
+    };
+    setBoundedMap(
+      this.resolvedPulseVariations,
+      cacheKey,
+      resolved,
+      MAX_TRACKED_PULSE_NONCES,
+    );
+    return resolved;
+  }
+
   private resolvePulseForMode(
     mode: ThemeMode,
     recipe: ThemeRecipe,
     baseStatus: BaseStatus,
     manualPulse: EffectPulse | null,
     runtimePulse: EffectPulse | null,
+    nowMs: number,
   ): { pulse: EffectPulse | null; isFreshUrgent: boolean } {
     let candidate: EffectPulse | null = null;
+    let appliedCfg: TriggerConfig | undefined;
+
     if (manualPulse) {
-      candidate = manualPulse;
+      candidate = { ...manualPulse };
+      appliedCfg = recipe.triggers[manualPulse.trigger];
     } else if (runtimePulse) {
       const trigCfg = recipe.triggers[runtimePulse.trigger];
+      appliedCfg = trigCfg;
       const isCrossSessionTrigger =
         runtimePulse.trigger === "otherSessionDone" ||
         runtimePulse.trigger === "otherSessionError" ||
@@ -1074,7 +1266,7 @@ export class LiveThemeWatcher {
         }
         candidate = nextCandidate;
       } else {
-        candidate = runtimePulse;
+        candidate = { ...runtimePulse };
       }
     }
 
@@ -1092,7 +1284,47 @@ export class LiveThemeWatcher {
         slot.pulseNonce === candidate.nonce;
       // Never re-inject an already-played one-shot pulse into a new A/B swap
       // (prevents duplicate wave playback when Stop/status changes while pulse is unexpired).
-      return { pulse: stillSameRender ? candidate : null, isFreshUrgent: false };
+      if (!stillSameRender) {
+        return { pulse: null, isFreshUrgent: false };
+      }
+    }
+
+    // Apply stateful variant resolution, zone alternation, and deterministic hue jitter.
+    const cfgForVariation = manualPulse ? undefined : appliedCfg;
+    const variation = this.resolveStatefulVariation(
+      candidate.nonce,
+      candidate.trigger,
+      candidate.animation,
+      cfgForVariation,
+      {
+        placement: candidate.placement,
+        zoneMode: candidate.zoneMode,
+        variants: candidate.variants,
+        variationMode: candidate.variationMode,
+      },
+      nowMs,
+    );
+    candidate.animation = variation.animation;
+    if (variation.placement !== undefined) {
+      candidate.placement = variation.placement;
+    }
+
+    const jitterDeg =
+      candidate.hueJitterDeg ??
+      (manualPulse ? undefined : appliedCfg?.hueJitterDeg);
+    if (typeof jitterDeg === "number" && jitterDeg > 0) {
+      const baseColor =
+        candidate.color ??
+        (!manualPulse ? appliedCfg?.accentColor : undefined) ??
+        fallbackColorForTrigger(candidate.trigger, recipe);
+      const degShift = deterministicHueShiftDeg(candidate.nonce, jitterDeg);
+      if (degShift !== 0) {
+        candidate.color = shiftHexHue(baseColor, degShift);
+      }
+    }
+
+    if (alreadyRendered) {
+      return { pulse: candidate, isFreshUrgent: false };
     }
 
     const isFreshUrgent =
@@ -1236,9 +1468,14 @@ export class LiveThemeWatcher {
       .split(/\r?\n/);
 
     let sawToolError = false;
+    let sawTestFailed = false;
+    let sawTestPassed = false;
+    let sawCheckpointCompacted = false;
     let sawContextHigh = false;
     let sawSubagentFinished = false;
-    const seenToolCalls: PassiveToolTriggerKey[] = [];
+    let sawPlanReady = false;
+    let sawSwarmActivity = false;
+    const seenToolCalls: TriggerKey[] = [];
     let burstEventCount = 0;
 
     for (const line of lines) {
@@ -1253,6 +1490,12 @@ export class LiveThemeWatcher {
         parsed = value as Record<string, unknown>;
       } catch {
         continue;
+      }
+
+      const rootTypeLower =
+        typeof parsed.type === "string" ? parsed.type.trim().toLowerCase() : "";
+      if (rootTypeLower === "checkpoint") {
+        sawCheckpointCompacted = true;
       }
 
       const nodes = collectTranscriptNodes(parsed);
@@ -1279,9 +1522,27 @@ export class LiveThemeWatcher {
           if (nodeToolName !== null) {
             lineHasToolRef = true;
             lineToolCallCount += 1;
-            const classified = classifyToolName(nodeToolName);
-            if (classified) {
+            const rawArgs =
+              obj.args ??
+              obj.arguments ??
+              obj.input ??
+              obj.toolInput ??
+              obj.tool_input;
+            const classified = classifyToolName(nodeToolName, rawArgs);
+            if (classified === "planReady") {
+              sawPlanReady = true;
+            } else if (classified === "swarmActivity") {
+              sawSwarmActivity = true;
+            } else if (classified) {
               seenToolCalls.push(classified);
+              if (classified === "toolCall:test") {
+                setBoundedMap(this.lastTranscriptToolWasTest, convId, true);
+              } else if (
+                classified === "toolCall:command" ||
+                classified === "toolCall:git"
+              ) {
+                setBoundedMap(this.lastTranscriptToolWasTest, convId, false);
+              }
             }
           }
         }
@@ -1296,6 +1557,31 @@ export class LiveThemeWatcher {
       for (const { obj } of nodes) {
         const typeLower =
           typeof obj.type === "string" ? obj.type.trim().toLowerCase() : "";
+        if (typeLower === "checkpoint") {
+          sawCheckpointCompacted = true;
+        }
+
+        const exitCode =
+          typeof obj.exit_code === "number" && Number.isFinite(obj.exit_code)
+            ? obj.exit_code
+            : typeof obj.exitCode === "number" && Number.isFinite(obj.exitCode)
+              ? obj.exitCode
+              : null;
+
+        if (exitCode !== null) {
+          const wasTest = this.lastTranscriptToolWasTest.get(convId) === true;
+          if (exitCode !== 0) {
+            sawToolError = true;
+            if (wasTest) {
+              sawTestFailed = true;
+              setBoundedMap(this.lastTranscriptToolWasTest, convId, false);
+            }
+          } else if (wasTest) {
+            sawTestPassed = true;
+            setBoundedMap(this.lastTranscriptToolWasTest, convId, false);
+          }
+        }
+
         if (
           obj.isError === true ||
           obj.is_error === true ||
@@ -1313,7 +1599,7 @@ export class LiveThemeWatcher {
           sawToolError = true;
         }
 
-        const usedFraction =
+        let usedFraction: number | null =
           typeof obj.usedFraction === "number"
             ? obj.usedFraction
             : typeof obj.promptTokens === "number" &&
@@ -1321,6 +1607,35 @@ export class LiveThemeWatcher {
                 obj.contextLimit > 0
               ? obj.promptTokens / obj.contextLimit
               : null;
+
+        if (usedFraction === null) {
+          const inputTokens =
+            typeof obj.input_tokens === "number" && Number.isFinite(obj.input_tokens)
+              ? obj.input_tokens
+              : typeof obj.inputTokens === "number" && Number.isFinite(obj.inputTokens)
+                ? obj.inputTokens
+                : null;
+          const cacheReadTokens =
+            typeof obj.cache_read_tokens === "number" &&
+            Number.isFinite(obj.cache_read_tokens)
+              ? obj.cache_read_tokens
+              : typeof obj.cacheReadTokens === "number" &&
+                  Number.isFinite(obj.cacheReadTokens)
+                ? obj.cacheReadTokens
+                : 0;
+          const limit =
+            typeof obj.context_limit === "number" && obj.context_limit > 0
+              ? obj.context_limit
+              : typeof obj.contextLimit === "number" && obj.contextLimit > 0
+                ? obj.contextLimit
+                : typeof obj.max_context_tokens === "number" &&
+                    obj.max_context_tokens > 0
+                  ? obj.max_context_tokens
+                  : DEFAULT_CONTEXT_WINDOW_TOKENS;
+          if (inputTokens !== null && inputTokens > 0) {
+            usedFraction = (inputTokens + Math.max(0, cacheReadTokens)) / limit;
+          }
+        }
 
         if (
           usedFraction !== null &&
@@ -1353,19 +1668,34 @@ export class LiveThemeWatcher {
     }
 
     // Fire AT MOST ONE highest-priority passive pulse per poll cycle:
-    // toolError > contextHigh > subagentFinished > toolCall:* > burstActivity
+    // testFailed > toolError > checkpointCompacted > contextHigh > testPassed > planReady > subagentFinished > swarmActivity > toolCall:* > burstActivity
     const candidates: TriggerKey[] = [];
+    if (sawTestFailed) {
+      candidates.push("testFailed");
+    }
     if (sawToolError) {
       candidates.push("toolError");
+    }
+    if (sawCheckpointCompacted) {
+      candidates.push("checkpointCompacted");
     }
     if (sawContextHigh && !this.contextHighAlerted.has(convId)) {
       candidates.push("contextHigh");
     }
+    if (sawTestPassed) {
+      candidates.push("testPassed");
+    }
+    if (sawPlanReady) {
+      candidates.push("planReady");
+    }
     if (sawSubagentFinished) {
       candidates.push("subagentFinished");
     }
+    if (sawSwarmActivity) {
+      candidates.push("swarmActivity");
+    }
     if (seenToolCalls.length > 0) {
-      const uniqueRecentTools: PassiveToolTriggerKey[] = [];
+      const uniqueRecentTools: TriggerKey[] = [];
       for (let i = seenToolCalls.length - 1; i >= 0; i -= 1) {
         const t = seenToolCalls[i]!;
         if (!uniqueRecentTools.includes(t)) {
@@ -1629,6 +1959,7 @@ export class LiveThemeWatcher {
     const library = this.store.loadLibrary();
     const pins = this.store.loadPins();
     const runtime = this.store.loadRuntime();
+    this.lastRuntimeStatSig = this.readRuntimeStatSig();
 
     const annotationsDirExists = existsSync(
       path.join(this.antigravityRoot, "annotations"),
@@ -1657,6 +1988,10 @@ export class LiveThemeWatcher {
     if (!canUseCachedContext) {
       this.annotationsDirty = false;
       this.lastAnnotationsScanAt = nowMs;
+    }
+
+    if (this.running && !this.stopped) {
+      this.syncTranscriptWatcher(activeCtx?.conversationId ?? null, settings);
     }
 
     const availableIds = new Set(library.themeMap.keys());
@@ -1926,6 +2261,159 @@ export class LiveThemeWatcher {
       }
     }
 
+    // Child session attribution (`settings.includeChildSessions !== false`):
+    // Identify child subagent/swarm conversations belonging to the active/locked
+    // session root so their events attribute to the active session instead of
+    // being misclassified as unrelated `otherSession*` signals.
+    const includeChildSessions = settings.includeChildSessions !== false;
+    const primaryRootId =
+      settings.reactionScope === "lockedSession" && settings.lockedSessionId
+        ? settings.lockedSessionId
+        : activeCtx?.sessionRootId ?? activeCtx?.conversationId ?? primaryTargetId;
+
+    const childSessionIds = new Set<string>();
+    if (includeChildSessions && primaryRootId) {
+      for (const [otherId, conv] of Object.entries(runtime.conversations)) {
+        if (otherId === primaryTargetId) continue;
+        if (
+          conv.parentConversationId === primaryTargetId ||
+          conv.parentConversationId === primaryRootId
+        ) {
+          childSessionIds.add(otherId);
+          continue;
+        }
+        const resolvedRoot = await this.contextResolver.resolveSessionRootId(
+          otherId,
+          runtime,
+        );
+        if (
+          resolvedRoot !== otherId &&
+          (resolvedRoot === primaryRootId || resolvedRoot === primaryTargetId)
+        ) {
+          childSessionIds.add(otherId);
+        }
+      }
+    }
+
+    // Attribute fresh child-session pulses/completions to the active/locked session.
+    let childAttributedPulse: EffectPulse | null = null;
+    if (
+      includeChildSessions &&
+      childSessionIds.size > 0 &&
+      !suppressedByPause &&
+      !this.manualPulse &&
+      !hasFreshMessagePulse &&
+      !freshDerivedPulse
+    ) {
+      let bestChildPulse: { priority: number; pulse: EffectPulse } | null = null;
+      const considerChild = (priority: number, pulse: EffectPulse): void => {
+        if (!bestChildPulse || priority > bestChildPulse.priority) {
+          bestChildPulse = { priority, pulse };
+        }
+      };
+
+      for (const childId of childSessionIds) {
+        const conv = runtime.conversations[childId];
+        if (!conv) continue;
+        const prev = this.lastObservedStatuses.get(childId);
+
+        const convPulse = conv.pulse;
+        if (
+          convPulse &&
+          convPulse.expiresAt > nowMs &&
+          convPulse.nonce !== prev?.pulseNonce &&
+          !eligibleModes.some((m) =>
+            this.renderedPulseNonces[m].has(convPulse.nonce),
+          )
+        ) {
+          const cfg = this.findEnabledTriggerConfig(
+            eligibleRecipes,
+            convPulse.trigger,
+          );
+          if (
+            cfg &&
+            this.canFireTrigger(convPulse.trigger, cfg, settings, nowMs)
+          ) {
+            const prio =
+              convPulse.trigger === "testFailed" ||
+              convPulse.trigger === "toolError"
+                ? 4
+                : convPulse.trigger === "subagentFinished"
+                  ? 3
+                  : 2;
+            considerChild(prio, convPulse);
+          }
+        }
+
+        if (this.observedStatusesSeeded) {
+          const statusChanged =
+            !prev ||
+            prev.status !== conv.baseStatus ||
+            prev.statusChangedAt !== conv.statusChangedAt;
+          const statusAgeMs = nowMs - conv.statusChangedAt;
+          if (
+            statusChanged &&
+            statusAgeMs >= -5_000 &&
+            statusAgeMs <= CROSS_SESSION_FRESHNESS_MS
+          ) {
+            if (conv.baseStatus === "error") {
+              const errCfg = this.findEnabledTriggerConfig(
+                eligibleRecipes,
+                "toolError",
+              );
+              if (
+                errCfg &&
+                this.canFireTrigger("toolError", errCfg, settings, nowMs)
+              ) {
+                considerChild(
+                  3,
+                  createPulse(
+                    "toolError",
+                    errCfg.animation,
+                    nowMs,
+                    errCfg.durationMs,
+                    undefined,
+                    errCfg.intensity,
+                    undefined,
+                  ),
+                );
+              }
+            } else if (conv.baseStatus === "done") {
+              const subCfg = this.findEnabledTriggerConfig(
+                eligibleRecipes,
+                "subagentFinished",
+              );
+              if (
+                subCfg &&
+                this.canFireTrigger("subagentFinished", subCfg, settings, nowMs)
+              ) {
+                considerChild(
+                  3,
+                  createPulse(
+                    "subagentFinished",
+                    subCfg.animation,
+                    nowMs,
+                    subCfg.durationMs,
+                    undefined,
+                    subCfg.intensity,
+                    undefined,
+                  ),
+                );
+              }
+            }
+          }
+        }
+      }
+
+      if (bestChildPulse !== null) {
+        const pickedChild: { priority: number; pulse: EffectPulse } =
+          bestChildPulse;
+        childAttributedPulse = pickedChild.pulse;
+        this.activeDerivedPulse = childAttributedPulse;
+        this.recordTriggerFired(childAttributedPulse.trigger, nowMs);
+      }
+    }
+
     // Cross-session background signal detection:
     // On first reconcile pass, seed `lastObservedStatuses` silently so boot never fires stale alerts.
     let crossSessionPulse: EffectPulse | null = null;
@@ -1936,7 +2424,8 @@ export class LiveThemeWatcher {
         !suppressedByPause &&
         !this.manualPulse &&
         !hasFreshMessagePulse &&
-        !freshDerivedPulse
+        !freshDerivedPulse &&
+        !childAttributedPulse
       ) {
         type CrossCandidate = {
           priority: number;
@@ -1953,7 +2442,7 @@ export class LiveThemeWatcher {
         };
 
         for (const [otherId, conv] of Object.entries(runtime.conversations)) {
-          if (otherId === primaryTargetId) {
+          if (otherId === primaryTargetId || childSessionIds.has(otherId)) {
             continue;
           }
           const prev = this.lastObservedStatuses.get(otherId);
@@ -2045,6 +2534,7 @@ export class LiveThemeWatcher {
 
     const candidateRuntimePulse =
       freshDerivedPulse ??
+      childAttributedPulse ??
       crossSessionPulse ??
       this.activeDerivedPulse ??
       effectiveRuntimePulse;
@@ -2084,6 +2574,7 @@ export class LiveThemeWatcher {
           baseStatus,
           this.manualPulse,
           candidateRuntimePulse,
+          nowMs,
         );
 
         const widgetsStore = this.store.loadWidgets();

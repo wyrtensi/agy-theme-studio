@@ -3,6 +3,7 @@ import type { RenderedSvgParts } from "./layers.ts";
 import type {
   AnimationKind,
   BaseStatus,
+  EffectPlacement,
   EffectPulse,
   SurfaceKey,
   ThemeRecipe,
@@ -39,7 +40,7 @@ function safeColor(color: string | undefined, fallback: string): string {
 }
 
 /** Shifts a hex color's hue smoothly in HSL space for chromatic optical dispersion & aurora harmonics. */
-function shiftHexHue(hex: string, degShift: number, lightDelta = 0): string {
+export function shiftHexHue(hex: string, degShift: number, lightDelta = 0): string {
   const clean = hex.trim().replace(/^#/, "");
   let r = 128;
   let g = 160;
@@ -86,7 +87,7 @@ function shiftHexHue(hex: string, degShift: number, lightDelta = 0): string {
   return `#${toByte(h2c(nh + 1 / 3))}${toByte(h2c(nh))}${toByte(h2c(nh - 1 / 3))}`;
 }
 
-function fallbackColorForTrigger(
+export function fallbackColorForTrigger(
   trigger: TriggerKey,
   recipe: ThemeRecipe,
 ): string {
@@ -94,16 +95,22 @@ function fallbackColorForTrigger(
     case "turnDone":
     case "subagentFinished":
     case "otherSessionDone":
+    case "testPassed":
       return recipe.seeds.success;
     case "turnError":
     case "toolError":
     case "otherSessionError":
+    case "testFailed":
       return recipe.seeds.error;
     case "otherSessionSignal":
+    case "toolCall:search":
+    case "toolCall:mcp":
+    case "planReady":
       return recipe.seeds.link;
     case "turnCanceled":
     case "contextHigh":
     case "longRunMilestone":
+    case "checkpointCompacted":
       return recipe.seeds.warning;
     case "messageSent":
     case "thinkingTurn":
@@ -116,6 +123,9 @@ function fallbackColorForTrigger(
     case "toolCall:edit":
     case "toolCall:browser":
     case "toolCall:subagent":
+    case "toolCall:git":
+    case "toolCall:test":
+    case "swarmActivity":
       return recipe.seeds.primary;
   }
 }
@@ -127,6 +137,7 @@ interface EffectPrimitiveInput {
   intensity: number;
   durationMs: number;
   oneShot: boolean;
+  placement?: EffectPlacement;
   customSvgFragment?: string;
 }
 
@@ -1143,47 +1154,584 @@ function renderLiquidCausticEdge(input: EffectPrimitiveInput): RenderedSvgParts 
   return { defs, css, body };
 }
 
+function renderCometTrace(input: EffectPrimitiveInput): RenderedSvgParts {
+  const { idPrefix: pfx, color, intensity, durationMs, oneShot } = input;
+  const dur = Math.round(clamp(durationMs, 450, 30000));
+  const peak = clamp(intensity, 0.08, 1);
+  const iter = oneShot ? "1" : "infinite";
+  const fm = oneShot ? "forwards" : "both";
+
+  const coolTail = shiftHexHue(color, 36, 0.08);
+  const warmTail = shiftHexHue(color, -30, 0.05);
+  const gTail = `${pfx}-ctt`;
+  const gHead = `${pfx}-cth`;
+  const gChroma = `${pfx}-ctc`;
+
+  const defs = [
+    `<linearGradient id="${gTail}" x1="0%" y1="0%" x2="100%" y2="0%">` +
+      `<stop offset="0%" stop-color="${coolTail}" stop-opacity="0"/>` +
+      `<stop offset="42%" stop-color="${color}" stop-opacity="${num(peak * 0.36)}"/>` +
+      `<stop offset="82%" stop-color="${color}" stop-opacity="${num(clamp(peak * 0.72, 0, 0.86))}"/>` +
+      `<stop offset="100%" stop-color="#ffffff" stop-opacity="${num(clamp(peak * 0.9, 0.35, 0.96))}"/>` +
+    `</linearGradient>`,
+    `<linearGradient id="${gChroma}" x1="0%" y1="0%" x2="100%" y2="0%">` +
+      `<stop offset="0%" stop-color="${warmTail}" stop-opacity="0"/>` +
+      `<stop offset="65%" stop-color="${warmTail}" stop-opacity="${num(peak * 0.42)}"/>` +
+      `<stop offset="100%" stop-color="${coolTail}" stop-opacity="${num(peak * 0.62)}"/>` +
+    `</linearGradient>`,
+    `<radialGradient id="${gHead}" cx="50%" cy="50%" r="50%">` +
+      `<stop offset="0%" stop-color="#ffffff" stop-opacity="${num(clamp(peak * 0.94, 0.4, 1))}"/>` +
+      `<stop offset="35%" stop-color="${color}" stop-opacity="${num(peak * 0.54)}"/>` +
+      `<stop offset="100%" stop-color="${color}" stop-opacity="0"/>` +
+    `</radialGradient>`,
+  ].join("\n");
+
+  const css = [
+    `@keyframes ${pfx}-ct-run { 0% { opacity: 0; stroke-dashoffset: 1000; } 12% { opacity: 0.98; } 78% { opacity: 0.7; } 100% { opacity: 0; stroke-dashoffset: -420; } }`,
+    `@keyframes ${pfx}-ct-head { 0% { opacity: 0; transform: translate(-60px, 140px) scale(0.7); } 16% { opacity: 1; } 78% { opacity: 0.72; } 100% { opacity: 0; transform: translate(1060px, -110px) scale(0.9); } }`,
+    `.${pfx}-tr { stroke-dasharray: 290 1000; stroke-dashoffset: 1000; animation: ${pfx}-ct-run ${dur}ms cubic-bezier(0.22, 1, 0.36, 1) 0ms ${iter} ${fm}; }`,
+    `.${pfx}-tr2 { stroke-dasharray: 210 1000; stroke-dashoffset: 1000; animation: ${pfx}-ct-run ${Math.round(dur * 1.08)}ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.round(dur * 0.05)}ms ${iter} ${fm}; }`,
+    `.${pfx}-hd { opacity: 0; animation: ${pfx}-ct-head ${dur}ms cubic-bezier(0.22, 1, 0.36, 1) 0ms ${iter} ${fm}; }`,
+    `@media (prefers-reduced-motion: reduce) { .${pfx}-root { display: none; } }`,
+  ].join("\n");
+
+  const arcA = "M -60 840 C 220 790 540 690 1060 560";
+  const arcB = "M -60 854 C 240 808 560 706 1060 578";
+  const body =
+    `<g class="${pfx}-root" data-effect-animation="cometTrace">` +
+      `<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none" fill="none" stroke-linecap="round">` +
+        `<path class="${pfx}-tr" pathLength="1000" d="${arcA}" stroke="url(#${gTail})" stroke-width="6.5" stroke-opacity="0.28"/>` +
+        `<path class="${pfx}-tr" pathLength="1000" d="${arcA}" stroke="url(#${gTail})" stroke-width="2.2"/>` +
+        `<path class="${pfx}-tr2" pathLength="1000" d="${arcB}" stroke="url(#${gChroma})" stroke-width="1.2"/>` +
+        `<g class="${pfx}-hd">` +
+          `<rect x="-22" y="680" width="44" height="44" fill="url(#${gHead})"/>` +
+          `<path d="M 0 690 L 3 699 L 12 702 L 3 705 L 0 714 L -3 705 L -12 702 L -3 699 Z" fill="#ffffff" fill-opacity="${num(clamp(peak * 0.88, 0.35, 0.96))}"/>` +
+        `</g>` +
+      `</svg>` +
+    `</g>`;
+
+  return { defs, css, body };
+}
+
+function renderRippleRings(input: EffectPrimitiveInput): RenderedSvgParts {
+  const { idPrefix: pfx, color, intensity, durationMs, oneShot } = input;
+  const dur = Math.round(clamp(durationMs, 450, 30000));
+  const peak = clamp(intensity, 0.08, 1);
+  const iter = oneShot ? "1" : "infinite";
+  const fm = oneShot ? "forwards" : "both";
+
+  const harmonic = shiftHexHue(color, 34, 0.08);
+  const gRingA = `${pfx}-rra`;
+  const gRingB = `${pfx}-rrb`;
+  const gCore = `${pfx}-rrc`;
+
+  const defs = [
+    `<linearGradient id="${gRingA}" x1="0%" y1="0%" x2="100%" y2="100%">` +
+      `<stop offset="0%" stop-color="#ffffff" stop-opacity="${num(clamp(peak * 0.72, 0.25, 0.86))}"/>` +
+      `<stop offset="50%" stop-color="${color}" stop-opacity="${num(peak * 0.62)}"/>` +
+      `<stop offset="100%" stop-color="${harmonic}" stop-opacity="${num(peak * 0.42)}"/>` +
+    `</linearGradient>`,
+    `<linearGradient id="${gRingB}" x1="100%" y1="0%" x2="0%" y2="100%">` +
+      `<stop offset="0%" stop-color="${harmonic}" stop-opacity="${num(peak * 0.5)}"/>` +
+      `<stop offset="100%" stop-color="${color}" stop-opacity="${num(peak * 0.28)}"/>` +
+    `</linearGradient>`,
+    `<radialGradient id="${gCore}" cx="50%" cy="50%" r="50%">` +
+      `<stop offset="0%" stop-color="#ffffff" stop-opacity="${num(peak * 0.26)}"/>` +
+      `<stop offset="50%" stop-color="${color}" stop-opacity="${num(peak * 0.14)}"/>` +
+      `<stop offset="100%" stop-color="${color}" stop-opacity="0"/>` +
+    `</radialGradient>`,
+  ].join("\n");
+
+  const css = [
+    `@keyframes ${pfx}-rr1 { 0% { opacity: 0; transform: scale(0.18); } 16% { opacity: 0.94; } 74% { opacity: 0.36; } 100% { opacity: 0; transform: scale(1.18); } }`,
+    `@keyframes ${pfx}-rr2 { 0% { opacity: 0; transform: scale(0.14); } 20% { opacity: 0.78; } 76% { opacity: 0.26; } 100% { opacity: 0; transform: scale(1.12); } }`,
+    `@keyframes ${pfx}-rr3 { 0% { opacity: 0; transform: scale(0.1); } 24% { opacity: 0.62; } 80% { opacity: 0.18; } 100% { opacity: 0; transform: scale(1.04); } }`,
+    `.${pfx}-r1 { opacity: 0; transform-origin: 500px 500px; animation: ${pfx}-rr1 ${dur}ms cubic-bezier(0.22, 1, 0.36, 1) 0ms ${iter} ${fm}; }`,
+    `.${pfx}-r2 { opacity: 0; transform-origin: 500px 500px; animation: ${pfx}-rr2 ${Math.round(dur * 1.06)}ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.round(dur * 0.12)}ms ${iter} ${fm}; }`,
+    `.${pfx}-r3 { opacity: 0; transform-origin: 500px 500px; animation: ${pfx}-rr3 ${Math.round(dur * 1.12)}ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.round(dur * 0.24)}ms ${iter} ${fm}; }`,
+    `@media (prefers-reduced-motion: reduce) { .${pfx}-root { display: none; } }`,
+  ].join("\n");
+
+  const body =
+    `<g class="${pfx}-root" data-effect-animation="rippleRings">` +
+      `<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" fill="none">` +
+        `<rect class="${pfx}-r1" x="220" y="220" width="560" height="560" fill="url(#${gCore})"/>` +
+        `<circle class="${pfx}-r1" cx="500" cy="500" r="360" stroke="url(#${gRingA})" stroke-width="2.2"/>` +
+        `<circle class="${pfx}-r2" cx="500" cy="500" r="340" stroke="url(#${gRingB})" stroke-width="1.5" stroke-dasharray="14 10"/>` +
+        `<circle class="${pfx}-r3" cx="500" cy="500" r="310" stroke="url(#${gRingA})" stroke-width="1.1" stroke-opacity="0.72"/>` +
+      `</svg>` +
+    `</g>`;
+
+  return { defs, css, body };
+}
+
+function renderSilkVeil(input: EffectPrimitiveInput): RenderedSvgParts {
+  const { idPrefix: pfx, color, intensity, durationMs, oneShot } = input;
+  const dur = Math.round(clamp(durationMs, 600, 30000));
+  const peak = clamp(intensity, 0.08, 1);
+  const iter = oneShot ? "1" : "infinite";
+  const fm = oneShot ? "forwards" : "both";
+
+  const softTint = shiftHexHue(color, 26, 0.08);
+  const warmTint = shiftHexHue(color, -24, 0.04);
+  const gA = `${pfx}-sva`;
+  const gB = `${pfx}-svb`;
+  const gRim = `${pfx}-svr`;
+
+  const defs = [
+    `<linearGradient id="${gA}" x1="0%" y1="0%" x2="100%" y2="20%">` +
+      `<stop offset="0%" stop-color="${color}" stop-opacity="0"/>` +
+      `<stop offset="28%" stop-color="${softTint}" stop-opacity="${num(peak * 0.24)}"/>` +
+      `<stop offset="52%" stop-color="${color}" stop-opacity="${num(peak * 0.34)}"/>` +
+      `<stop offset="76%" stop-color="${warmTint}" stop-opacity="${num(peak * 0.18)}"/>` +
+      `<stop offset="100%" stop-color="${color}" stop-opacity="0"/>` +
+    `</linearGradient>`,
+    `<linearGradient id="${gB}" x1="0%" y1="100%" x2="100%" y2="0%">` +
+      `<stop offset="0%" stop-color="${warmTint}" stop-opacity="0"/>` +
+      `<stop offset="44%" stop-color="${softTint}" stop-opacity="${num(peak * 0.26)}"/>` +
+      `<stop offset="100%" stop-color="${color}" stop-opacity="0"/>` +
+    `</linearGradient>`,
+    `<linearGradient id="${gRim}" x1="0%" y1="0%" x2="100%" y2="0%">` +
+      `<stop offset="0%" stop-color="${color}" stop-opacity="0"/>` +
+      `<stop offset="50%" stop-color="#ffffff" stop-opacity="${num(clamp(peak * 0.6, 0.2, 0.72))}"/>` +
+      `<stop offset="100%" stop-color="${color}" stop-opacity="0"/>` +
+    `</linearGradient>`,
+  ].join("\n");
+
+  const css = [
+    `@keyframes ${pfx}-sv1 { 0% { opacity: 0; transform: translate(-80px, 24px) scaleY(0.92); } 24% { opacity: 0.96; } 74% { opacity: 0.62; transform: translate(42px, -14px) scaleY(1.04); } 100% { opacity: 0; transform: translate(110px, -28px) scaleY(0.96); } }`,
+    `@keyframes ${pfx}-sv2 { 0% { opacity: 0; transform: translate(80px, -18px) scaleY(0.94); } 28% { opacity: 0.88; } 76% { opacity: 0.54; transform: translate(-38px, 16px) scaleY(1.03); } 100% { opacity: 0; transform: translate(-96px, 26px) scaleY(0.95); } }`,
+    `.${pfx}-v1 { opacity: 0; animation: ${pfx}-sv1 ${dur}ms cubic-bezier(0.22, 1, 0.36, 1) 0ms ${iter} ${fm}; }`,
+    `.${pfx}-v2 { opacity: 0; animation: ${pfx}-sv2 ${Math.round(dur * 1.1)}ms cubic-bezier(0.22, 1, 0.36, 1) ${Math.round(dur * 0.06)}ms ${iter} ${fm}; }`,
+    `@media (prefers-reduced-motion: reduce) { .${pfx}-root { display: none; } }`,
+  ].join("\n");
+
+  const bandA =
+    "M -120 180 C 160 110 420 260 720 165 C 880 115 1010 155 1120 140 L 1120 380 C 960 410 760 320 500 390 C 260 455 60 355 -120 390 Z";
+  const bandB =
+    "M -120 650 C 210 590 480 730 780 635 C 920 590 1030 630 1120 615 L 1120 840 C 920 880 680 785 420 855 C 210 910 40 820 -120 845 Z";
+  const crestA = "M -80 184 C 180 118 440 264 730 168 C 885 118 1005 156 1080 144";
+  const crestB = "M -80 654 C 220 596 490 734 785 640 C 925 596 1030 632 1080 618";
+
+  const body =
+    `<g class="${pfx}-root" data-effect-animation="silkVeil">` +
+      `<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">` +
+        `<g class="${pfx}-v1">` +
+          `<path d="${bandA}" fill="url(#${gA})"/>` +
+          `<path d="${crestA}" fill="none" stroke="url(#${gRim})" stroke-width="1.5"/>` +
+        `</g>` +
+        `<g class="${pfx}-v2">` +
+          `<path d="${bandB}" fill="url(#${gB})"/>` +
+          `<path d="${crestB}" fill="none" stroke="url(#${gRim})" stroke-width="1.35" stroke-opacity="0.78"/>` +
+        `</g>` +
+      `</svg>` +
+    `</g>`;
+
+  return { defs, css, body };
+}
+
+function renderLatticePulse(input: EffectPrimitiveInput): RenderedSvgParts {
+  const { idPrefix: pfx, color, intensity, durationMs, oneShot } = input;
+  const dur = Math.round(clamp(durationMs, 450, 30000));
+  const peak = clamp(intensity, 0.08, 1);
+  const iter = oneShot ? "1" : "infinite";
+  const fm = oneShot ? "forwards" : "both";
+
+  const accent = shiftHexHue(color, 32, 0.08);
+  const gLine = `${pfx}-lpl`;
+  const gNode = `${pfx}-lpn`;
+
+  const defs = [
+    `<linearGradient id="${gLine}" x1="0%" y1="0%" x2="100%" y2="100%">` +
+      `<stop offset="0%" stop-color="${color}" stop-opacity="${num(peak * 0.56)}"/>` +
+      `<stop offset="50%" stop-color="#ffffff" stop-opacity="${num(clamp(peak * 0.52, 0.18, 0.66))}"/>` +
+      `<stop offset="100%" stop-color="${accent}" stop-opacity="${num(peak * 0.52)}"/>` +
+    `</linearGradient>`,
+    `<radialGradient id="${gNode}" cx="50%" cy="50%" r="50%">` +
+      `<stop offset="0%" stop-color="#ffffff" stop-opacity="${num(clamp(peak * 0.94, 0.38, 1))}"/>` +
+      `<stop offset="45%" stop-color="${color}" stop-opacity="${num(peak * 0.56)}"/>` +
+      `<stop offset="100%" stop-color="${color}" stop-opacity="0"/>` +
+    `</radialGradient>`,
+  ].join("\n");
+
+  const nodes: Array<[number, number, number]> = [
+    [52, 140, 0],
+    [118, 280, 0.06],
+    [46, 460, 0.12],
+    [112, 680, 0.18],
+    [56, 860, 0.24],
+    [948, 160, 0.04],
+    [882, 320, 0.1],
+    [954, 520, 0.16],
+    [888, 720, 0.22],
+    [944, 870, 0.28],
+  ];
+
+  const cssParts: string[] = [
+    `@keyframes ${pfx}-lpe { 0% { opacity: 0; } 22% { opacity: 0.92; } 72% { opacity: 0.44; } 100% { opacity: 0; } }`,
+    `.${pfx}-eg { opacity: 0; animation: ${pfx}-lpe ${dur}ms cubic-bezier(0.22, 1, 0.36, 1) 0ms ${iter} ${fm}; }`,
+  ];
+
+  const nodeEls = nodes.map(([x, y, delayFrac], i) => {
+    const c = `${pfx}-nd${i}`;
+    const dMs = Math.round(dur * delayFrac);
+    cssParts.push(
+      `@keyframes ${c}-k { 0% { opacity: 0; transform: scale(0.45); } 26% { opacity: 1; transform: scale(1.18); } 100% { opacity: 0; transform: scale(0.65); } }`,
+      `.${c} { opacity: 0; transform-box: fill-box; transform-origin: center; animation: ${c}-k ${Math.round(dur * 0.86)}ms cubic-bezier(0.22, 1, 0.36, 1) ${dMs}ms ${iter} ${fm}; }`,
+    );
+    return (
+      `<g class="${c}">` +
+        `<circle cx="${x}" cy="${y}" r="14" fill="url(#${gNode})"/>` +
+        `<path d="M ${x} ${y - 4.5} L ${x + 4.5} ${y} L ${x} ${y + 4.5} L ${x - 4.5} ${y} Z" fill="#ffffff" fill-opacity="${num(clamp(peak * 0.88, 0.35, 0.96))}"/>` +
+      `</g>`
+    );
+  });
+
+  cssParts.push(`@media (prefers-reduced-motion: reduce) { .${pfx}-root { display: none; } }`);
+
+  const body =
+    `<g class="${pfx}-root" data-effect-animation="latticePulse">` +
+      `<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">` +
+        `<g class="${pfx}-eg" fill="none" stroke="url(#${gLine})" stroke-width="1.25" stroke-opacity="${num(peak * 0.64)}">` +
+          `<path d="M 52 140 L 118 280 L 46 460 L 112 680 L 56 860"/>` +
+          `<path d="M 52 140 L 46 460 L 56 860" stroke-dasharray="5 7" stroke-opacity="0.55"/>` +
+          `<path d="M 948 160 L 882 320 L 954 520 L 888 720 L 944 870"/>` +
+          `<path d="M 948 160 L 954 520 L 944 870" stroke-dasharray="5 7" stroke-opacity="0.55"/>` +
+        `</g>` +
+        `<g data-lattice-nodes="${nodes.length}">${nodeEls.join("")}</g>` +
+      `</svg>` +
+    `</g>`;
+
+  return { defs, css: cssParts.join("\n"), body };
+}
+
+function renderPrismSpark(input: EffectPrimitiveInput): RenderedSvgParts {
+  const { idPrefix: pfx, color, intensity, durationMs, oneShot } = input;
+  const dur = Math.round(clamp(durationMs, 450, 30000));
+  const peak = clamp(intensity, 0.08, 1);
+  const iter = oneShot ? "1" : "infinite";
+  const fm = oneShot ? "forwards" : "both";
+
+  const cool = shiftHexHue(color, 44, 0.08);
+  const warm = shiftHexHue(color, -40, 0.06);
+  const gHalo = `${pfx}-psh`;
+  const gRay = `${pfx}-psr`;
+
+  const defs = [
+    `<radialGradient id="${gHalo}" cx="50%" cy="50%" r="50%">` +
+      `<stop offset="0%" stop-color="#ffffff" stop-opacity="${num(clamp(peak * 0.9, 0.38, 1))}"/>` +
+      `<stop offset="36%" stop-color="${color}" stop-opacity="${num(peak * 0.48)}"/>` +
+      `<stop offset="100%" stop-color="${color}" stop-opacity="0"/>` +
+    `</radialGradient>`,
+    `<linearGradient id="${gRay}" x1="0%" y1="0%" x2="100%" y2="0%">` +
+      `<stop offset="0%" stop-color="${cool}" stop-opacity="0"/>` +
+      `<stop offset="50%" stop-color="#ffffff" stop-opacity="${num(clamp(peak * 0.85, 0.32, 0.94))}"/>` +
+      `<stop offset="100%" stop-color="${warm}" stop-opacity="0"/>` +
+    `</linearGradient>`,
+  ].join("\n");
+
+  const sparks: Array<[number, number, number, number]> = [
+    [96, 120, 18, 0],
+    [906, 145, 21, 0.07],
+    [138, 862, 19, 0.14],
+    [872, 838, 22, 0.1],
+    [68, 495, 15, 0.18],
+    [934, 518, 16, 0.22],
+    [510, 62, 17, 0.05],
+    [492, 938, 16, 0.16],
+  ];
+
+  const cssParts: string[] = [];
+  const sparkEls = sparks.map(([x, y, sz, delayFrac], i) => {
+    const c = `${pfx}-ps${i}`;
+    const dMs = Math.round(dur * delayFrac);
+    const sDur = Math.round(dur * (0.82 + (i % 3) * 0.08));
+    const inner = sz * 0.22;
+    const starPath =
+      `M ${num(x)} ${num(y - sz)} L ${num(x + inner)} ${num(y - inner)} ` +
+      `L ${num(x + sz)} ${num(y)} L ${num(x + inner)} ${num(y + inner)} ` +
+      `L ${num(x)} ${num(y + sz)} L ${num(x - inner)} ${num(y + inner)} ` +
+      `L ${num(x - sz)} ${num(y)} L ${num(x - inner)} ${num(y - inner)} Z`;
+    cssParts.push(
+      `@keyframes ${c}-k { 0% { opacity: 0; transform: scale(0.35) rotate(-18deg); } 24% { opacity: 1; transform: scale(1.08) rotate(8deg); } 68% { opacity: 0.65; transform: scale(0.95) rotate(22deg); } 100% { opacity: 0; transform: scale(0.4) rotate(38deg); } }`,
+      `.${c} { opacity: 0; transform-box: fill-box; transform-origin: center; animation: ${c}-k ${sDur}ms cubic-bezier(0.22, 1, 0.36, 1) ${dMs}ms ${iter} ${fm}; }`,
+    );
+    return (
+      `<g class="${c}" data-spark-index="${i}">` +
+        `<circle cx="${num(x)}" cy="${num(y)}" r="${num(sz * 1.45)}" fill="url(#${gHalo})"/>` +
+        `<path d="M ${num(x - sz * 1.9)} ${num(y)} L ${num(x + sz * 1.9)} ${num(y)}" stroke="url(#${gRay})" stroke-width="1.15" stroke-linecap="round"/>` +
+        `<path d="${starPath}" fill="#ffffff" fill-opacity="${num(clamp(peak * 0.9, 0.36, 0.96))}"/>` +
+      `</g>`
+    );
+  });
+
+  cssParts.push(`@media (prefers-reduced-motion: reduce) { .${pfx}-root { display: none; } }`);
+
+  const body =
+    `<g class="${pfx}-root" data-effect-animation="prismSpark">` +
+      `<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">` +
+        `<g data-prism-sparks="${sparks.length}">${sparkEls.join("")}</g>` +
+      `</svg>` +
+    `</g>`;
+
+  return { defs, css: cssParts.join("\n"), body };
+}
+
+const BOTTOM_ORIGIN_ANIMATIONS: ReadonlySet<AnimationKind> = new Set([
+  "waterRippleUp",
+  "emberRise",
+  "chromaticWave",
+]);
+
+const TOP_ORIGIN_ANIMATIONS: ReadonlySet<AnimationKind> = new Set([
+  "auroraCurtain",
+  "horizonShimmer",
+]);
+
+/**
+ * Applies zone-aware placement transforms and feathered SVG masking so effects
+ * honor `composerBottom`, `topEdge`, `leftRail`, `rightRail`, `bothRails`,
+ * `corners`, `topCorners`, `bottomCorners`, `perimeter`, and `ambientWash`.
+ */
+function applyEffectPlacement(
+  parts: RenderedSvgParts,
+  input: EffectPrimitiveInput,
+): RenderedSvgParts {
+  const placement = input.placement ?? "auto";
+  if (placement === "auto" || !parts.body) {
+    return parts;
+  }
+
+  if (placement === "ambientWash") {
+    return {
+      defs: parts.defs,
+      css: parts.css,
+      body: `<g data-effect-placement="ambientWash" opacity="0.68">${parts.body}</g>`,
+    };
+  }
+
+  const pfx = `${input.idPrefix}-pl`;
+  const maskId = `${pfx}-m`;
+  const g = (n: number) => `${pfx}-g${n}`;
+  const wrapMask = (content: string) =>
+    `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">${content}</mask>`;
+  const rFull = (fill: string) =>
+    `<rect x="0" y="0" width="1000" height="1000" fill="${fill}"/>`;
+  const cornerGrad = (id: string, cx: string, cy: string, r: string) =>
+    `<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${r}"><stop offset="0%" stop-color="#ffffff"/><stop offset="65%" stop-color="#ffffff"/><stop offset="100%" stop-color="#000000" stop-opacity="0"/></radialGradient>`;
+  const linMask = (
+    x2: string,
+    y2: string,
+    stops: ReadonlyArray<[string, string]>,
+  ) =>
+    `<linearGradient id="${g(1)}" x1="0%" y1="0%" x2="${x2}" y2="${y2}">` +
+      stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("") +
+    `</linearGradient>` +
+    wrapMask(rFull(`url(#${g(1)})`));
+
+  let maskDefs = "";
+  let innerTransform = "";
+
+  switch (placement) {
+    case "composerBottom":
+      if (TOP_ORIGIN_ANIMATIONS.has(input.animation)) {
+        innerTransform = "translate(0 1000) scale(1 -1)";
+      }
+      maskDefs = linMask("0%", "100%", [
+        ["0%", "#000000"],
+        ["52%", "#000000"],
+        ["74%", "#ffffff"],
+        ["100%", "#ffffff"],
+      ]);
+      break;
+
+    case "topEdge":
+      if (BOTTOM_ORIGIN_ANIMATIONS.has(input.animation)) {
+        innerTransform = "translate(0 1000) scale(1 -1)";
+      }
+      maskDefs = linMask("0%", "100%", [
+        ["0%", "#ffffff"],
+        ["28%", "#ffffff"],
+        ["48%", "#000000"],
+        ["100%", "#000000"],
+      ]);
+      break;
+
+    case "leftRail":
+      if (
+        BOTTOM_ORIGIN_ANIMATIONS.has(input.animation) ||
+        TOP_ORIGIN_ANIMATIONS.has(input.animation)
+      ) {
+        innerTransform = "translate(1000 0) rotate(90)";
+      }
+      maskDefs = linMask("100%", "0%", [
+        ["0%", "#ffffff"],
+        ["16%", "#ffffff"],
+        ["30%", "#000000"],
+        ["100%", "#000000"],
+      ]);
+      break;
+
+    case "rightRail":
+      if (
+        BOTTOM_ORIGIN_ANIMATIONS.has(input.animation) ||
+        TOP_ORIGIN_ANIMATIONS.has(input.animation)
+      ) {
+        innerTransform = "translate(0 1000) rotate(-90)";
+      }
+      maskDefs = linMask("100%", "0%", [
+        ["0%", "#000000"],
+        ["70%", "#000000"],
+        ["84%", "#ffffff"],
+        ["100%", "#ffffff"],
+      ]);
+      break;
+
+    case "bothRails":
+      maskDefs = linMask("100%", "0%", [
+        ["0%", "#ffffff"],
+        ["15%", "#ffffff"],
+        ["26%", "#000000"],
+        ["74%", "#000000"],
+        ["85%", "#ffffff"],
+        ["100%", "#ffffff"],
+      ]);
+      break;
+
+    case "corners":
+      maskDefs =
+        cornerGrad(g(1), "0%", "0%", "42%") +
+        cornerGrad(g(2), "100%", "0%", "42%") +
+        cornerGrad(g(3), "0%", "100%", "42%") +
+        cornerGrad(g(4), "100%", "100%", "42%") +
+        wrapMask(
+          rFull("#000000") +
+            rFull(`url(#${g(1)})`) +
+            rFull(`url(#${g(2)})`) +
+            rFull(`url(#${g(3)})`) +
+            rFull(`url(#${g(4)})`),
+        );
+      break;
+
+    case "topCorners":
+      maskDefs =
+        cornerGrad(g(1), "0%", "0%", "45%") +
+        cornerGrad(g(2), "100%", "0%", "45%") +
+        wrapMask(rFull("#000000") + rFull(`url(#${g(1)})`) + rFull(`url(#${g(2)})`));
+      break;
+
+    case "bottomCorners":
+      maskDefs =
+        cornerGrad(g(1), "0%", "100%", "45%") +
+        cornerGrad(g(2), "100%", "100%", "45%") +
+        wrapMask(rFull("#000000") + rFull(`url(#${g(1)})`) + rFull(`url(#${g(2)})`));
+      break;
+
+    case "perimeter":
+      maskDefs =
+        `<radialGradient id="${g(1)}" cx="50%" cy="50%" r="62%">` +
+          `<stop offset="58%" stop-color="#000000"/>` +
+          `<stop offset="82%" stop-color="#ffffff"/>` +
+          `<stop offset="100%" stop-color="#ffffff"/>` +
+        `</radialGradient>` +
+        wrapMask(rFull(`url(#${g(1)})`));
+      break;
+  }
+
+  const transformedBody = innerTransform
+    ? `<g transform="${innerTransform}">${parts.body}</g>`
+    : parts.body;
+
+  const wrappedBody =
+    `<g data-effect-placement="${placement}">` +
+      `<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">` +
+        `<g mask="url(#${maskId})">${transformedBody}</g>` +
+      `</svg>` +
+    `</g>`;
+
+  return {
+    defs: [parts.defs, maskDefs].filter((s) => s.length > 0).join("\n"),
+    css: parts.css,
+    body: wrappedBody,
+  };
+}
+
 function renderAnimationPrimitive(input: EffectPrimitiveInput): RenderedSvgParts {
+  let parts: RenderedSvgParts;
   switch (input.animation) {
     case "none":
       return { defs: "", css: "", body: "" };
     case "waterRippleUp":
-      return renderWaterRippleUp(input);
+      parts = renderWaterRippleUp(input);
+      break;
     case "sweep":
-      return renderSweep(input);
+      parts = renderSweep(input);
+      break;
     case "halo":
-      return renderHalo(input);
+      parts = renderHalo(input);
+      break;
     case "breathe":
-      return renderBreathe(input);
+      parts = renderBreathe(input);
+      break;
     case "crossfade":
-      return renderCrossfade(input);
+      parts = renderCrossfade(input);
+      break;
     case "dualPulse":
-      return renderDualPulse(input);
+      parts = renderDualPulse(input);
+      break;
     case "customSvgEffect":
-      return renderCustomSvgEffect(input);
+      parts = renderCustomSvgEffect(input);
+      break;
     case "prismRefraction":
-      return renderPrismRefraction(input);
+      parts = renderPrismRefraction(input);
+      break;
     case "emberRise":
-      return renderEmberRise(input);
+      parts = renderEmberRise(input);
+      break;
     case "auroraCurtain":
-      return renderAuroraCurtain(input);
+      parts = renderAuroraCurtain(input);
+      break;
     case "sonarPing":
-      return renderSonarPing(input);
+      parts = renderSonarPing(input);
+      break;
     case "petalDrift":
-      return renderPetalDrift(input);
+      parts = renderPetalDrift(input);
+      break;
     case "edgeBeacon":
-      return renderEdgeBeacon(input);
+      parts = renderEdgeBeacon(input);
+      break;
     case "cornerFlare":
-      return renderCornerFlare(input);
+      parts = renderCornerFlare(input);
+      break;
     case "horizonShimmer":
-      return renderHorizonShimmer(input);
+      parts = renderHorizonShimmer(input);
+      break;
     case "starlightDrift":
-      return renderStarlightDrift(input);
+      parts = renderStarlightDrift(input);
+      break;
     case "chromaticWave":
-      return renderChromaticWave(input);
+      parts = renderChromaticWave(input);
+      break;
     case "liquidCausticEdge":
-      return renderLiquidCausticEdge(input);
+      parts = renderLiquidCausticEdge(input);
+      break;
+    case "cometTrace":
+      parts = renderCometTrace(input);
+      break;
+    case "rippleRings":
+      parts = renderRippleRings(input);
+      break;
+    case "silkVeil":
+      parts = renderSilkVeil(input);
+      break;
+    case "latticePulse":
+      parts = renderLatticePulse(input);
+      break;
+    case "prismSpark":
+      parts = renderPrismSpark(input);
+      break;
   }
+  return applyEffectPlacement(parts, input);
 }
 
 function resolveBaseStatusTrigger(
@@ -1277,6 +1825,7 @@ export function renderStatusEffect(opts: StatusEffectOptions): RenderedSvgParts 
       intensity: clamp(baseResolved.config.intensity * surfaceScale, 0.08, 1),
       durationMs: baseResolved.config.durationMs,
       oneShot: baseResolved.oneShot,
+      placement: baseResolved.config.placement,
       customSvgFragment: baseResolved.config.customSvgFragment,
     });
     if (parts.defs) defsList.push(parts.defs);
@@ -1299,6 +1848,7 @@ export function renderStatusEffect(opts: StatusEffectOptions): RenderedSvgParts 
       intensity: clamp(rawIntensity * surfaceScale, 0.08, 1),
       durationMs: pulse.durationMs || trigCfg?.durationMs || 2600,
       oneShot: true,
+      placement: pulse.placement ?? trigCfg?.placement,
       customSvgFragment: pulse.customSvgFragment ?? trigCfg?.customSvgFragment,
     });
     if (parts.defs) defsList.push(parts.defs);

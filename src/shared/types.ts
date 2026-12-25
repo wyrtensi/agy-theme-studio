@@ -579,6 +579,15 @@ export const TRIGGER_KEYS = [
   "toolCall:edit",
   "toolCall:browser",
   "toolCall:subagent",
+  "toolCall:search",
+  "toolCall:mcp",
+  "toolCall:git",
+  "toolCall:test",
+  "testPassed",
+  "testFailed",
+  "planReady",
+  "swarmActivity",
+  "checkpointCompacted",
   "toolError",
   "longRunMilestone",
   "contextHigh",
@@ -592,6 +601,33 @@ export const TRIGGER_KEYS = [
 ] as const;
 
 export type TriggerKey = (typeof TRIGGER_KEYS)[number];
+
+export const EFFECT_PLACEMENTS = [
+  "auto",
+  "composerBottom",
+  "topEdge",
+  "leftRail",
+  "rightRail",
+  "bothRails",
+  "corners",
+  "topCorners",
+  "bottomCorners",
+  "perimeter",
+  "ambientWash",
+] as const;
+
+export type EffectPlacement = (typeof EFFECT_PLACEMENTS)[number];
+
+export const ZONE_MODES = ["fixed", "alternate", "random"] as const;
+export type ZoneMode = (typeof ZONE_MODES)[number];
+
+export const VARIATION_MODES = [
+  "fixed",
+  "cycle",
+  "random",
+  "escalate",
+] as const;
+export type VariationMode = (typeof VARIATION_MODES)[number];
 
 export const ANIMATION_KINDS = [
   "none",
@@ -613,6 +649,11 @@ export const ANIMATION_KINDS = [
   "starlightDrift",
   "chromaticWave",
   "liquidCausticEdge",
+  "cometTrace",
+  "rippleRings",
+  "silkVeil",
+  "latticePulse",
+  "prismSpark",
 ] as const;
 
 export type AnimationKind = (typeof ANIMATION_KINDS)[number];
@@ -626,6 +667,11 @@ export interface TriggerConfig {
   autoReturnMs?: number;
   cooldownMs?: number;
   customSvgFragment?: string;
+  placement?: EffectPlacement;
+  zoneMode?: ZoneMode;
+  variants?: AnimationKind[];
+  variationMode?: VariationMode;
+  hueJitterDeg?: number;
 }
 
 export interface ThemeRecipe {
@@ -679,6 +725,11 @@ export interface EffectPulse {
   createdAt: number;
   expiresAt: number;
   customSvgFragment?: string;
+  placement?: EffectPlacement;
+  zoneMode?: ZoneMode;
+  variants?: AnimationKind[];
+  variationMode?: VariationMode;
+  hueJitterDeg?: number;
 }
 
 export const PIN_SCOPES = ["global", "project", "session", "chat"] as const;
@@ -719,6 +770,7 @@ export interface SettingsStore {
   doneAutoReturnMs: number;
   workingTimeoutMs: number;
   passiveTranscriptTriggers: boolean;
+  includeChildSessions?: boolean;
   longRunMilestonesMs: number[];
   contextHighThreshold: number;
   reactionScope: ReactionScope;
@@ -728,6 +780,8 @@ export interface SettingsStore {
 
 export interface RuntimeConversationState {
   conversationId: string;
+  parentConversationId?: string;
+  isSubagent?: boolean;
   workspacePaths: string[];
   cwd?: string;
   modelName?: string;

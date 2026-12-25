@@ -90,6 +90,24 @@ function defaultTriggerConfig(key: TriggerKey, recipe: ThemeRecipe): TriggerConf
       return { enabled: false, accentColor: recipe.seeds.link, animation: "sweep", intensity: 0.26, durationMs: 2200 };
     case "toolCall:subagent":
       return { enabled: false, accentColor: recipe.seeds.primary, animation: "dualPulse", intensity: 0.28, durationMs: 2200 };
+    case "toolCall:search":
+      return { enabled: false, accentColor: recipe.seeds.link, animation: "prismSpark", intensity: 0.26, durationMs: 2000 };
+    case "toolCall:mcp":
+      return { enabled: false, accentColor: recipe.seeds.link, animation: "sonarPing", intensity: 0.26, durationMs: 2000 };
+    case "toolCall:git":
+      return { enabled: false, accentColor: recipe.seeds.primary, animation: "cometTrace", intensity: 0.28, durationMs: 2200 };
+    case "toolCall:test":
+      return { enabled: false, accentColor: recipe.seeds.primary, animation: "rippleRings", intensity: 0.28, durationMs: 2200 };
+    case "testPassed":
+      return { enabled: false, accentColor: recipe.seeds.success, animation: "prismSpark", intensity: 0.34, durationMs: 2400 };
+    case "testFailed":
+      return { enabled: false, accentColor: recipe.seeds.error, animation: "dualPulse", intensity: 0.38, durationMs: 2400 };
+    case "planReady":
+      return { enabled: false, accentColor: recipe.seeds.link, animation: "silkVeil", intensity: 0.32, durationMs: 2600 };
+    case "swarmActivity":
+      return { enabled: false, accentColor: recipe.seeds.primary, animation: "latticePulse", intensity: 0.3, durationMs: 2400 };
+    case "checkpointCompacted":
+      return { enabled: false, accentColor: recipe.seeds.warning, animation: "halo", intensity: 0.28, durationMs: 2200 };
     case "subagentFinished":
       return { enabled: false, accentColor: recipe.seeds.success, animation: "sonarPing", intensity: 0.34, durationMs: 2400 };
     case "toolError":
@@ -139,6 +157,24 @@ function mapTriggerToEffectName(key: TriggerKey): string {
       return "focus";
     case "toolCall:subagent":
       return "custom";
+    case "toolCall:search":
+      return "prismSpark";
+    case "toolCall:mcp":
+      return "sonarPing";
+    case "toolCall:git":
+      return "cometTrace";
+    case "toolCall:test":
+      return "rippleRings";
+    case "testPassed":
+      return "prismSpark";
+    case "testFailed":
+      return "error";
+    case "planReady":
+      return "silkVeil";
+    case "swarmActivity":
+      return "latticePulse";
+    case "checkpointCompacted":
+      return "warning";
     case "toolError":
       return "error";
     case "burstActivity":

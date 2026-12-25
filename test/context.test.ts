@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 
 import { parseAnnotationPbtxt } from "../src/server/pbtxt.ts";
-import { ContextResolver } from "../src/server/context.ts";
+import {
+  ContextResolver,
+  parseWorkspaceUri,
+  parseWorkspaceUrisField,
+} from "../src/server/context.ts";
 import { normalizeWorkspacePath } from "../src/shared/paths.ts";
 import type { RuntimeStore } from "../src/shared/types.ts";
 
@@ -326,10 +330,12 @@ describe("ContextResolver", () => {
         antigravityRoot: root,
         loadSqlite: async () => null,
       });
-      const active = await resolver.discoverActiveConversation(emptyRuntime());
+      const resolvedRoot = await resolver.resolveSessionRootId("child-conv");
+      assert.equal(resolvedRoot, "root-session");
 
+      const active = await resolver.discoverActiveConversation(emptyRuntime());
       assert.ok(active);
-      assert.equal(active.conversationId, "child-conv");
+      assert.equal(active.conversationId, "root-session");
       assert.equal(active.sessionRootId, "root-session");
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -380,10 +386,11 @@ describe("ContextResolver", () => {
       db.close();
 
       const resolver = new ContextResolver({ antigravityRoot: root });
-      const active = await resolver.discoverActiveConversation(emptyRuntime());
+      assert.equal(await resolver.resolveSessionRootId("leaf-conv"), "top-root");
 
+      const active = await resolver.discoverActiveConversation(emptyRuntime());
       assert.ok(active);
-      assert.equal(active.conversationId, "leaf-conv");
+      assert.equal(active.conversationId, "top-root");
       assert.equal(active.sessionRootId, "top-root");
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -419,12 +426,185 @@ describe("ContextResolver", () => {
       );
 
       const resolver = new ContextResolver({ antigravityRoot: root });
+      assert.equal(
+        await resolver.resolveSessionRootId("orphan-child"),
+        "fallback-parent",
+      );
+
+      const active = await resolver.discoverActiveConversation(emptyRuntime());
+      assert.ok(active);
+      assert.equal(active.conversationId, "fallback-parent");
+      assert.equal(active.sessionRootId, "fallback-parent");
+      assert.equal(active.workspacePath, null);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("parses file:/// workspace URIs with percent-encoded Windows drive letters cleanly", () => {
+    assert.equal(
+      parseWorkspaceUri("file:///d%3A/projects/workspace"),
+      "d:/projects/workspace",
+    );
+    assert.equal(
+      parseWorkspaceUri("file:///C:/Work/dev/app/"),
+      "c:/work/dev/app",
+    );
+    assert.equal(
+      parseWorkspaceUri("file:///workspace/demo-repo"),
+      "/workspace/demo-repo",
+    );
+    assert.equal(
+      parseWorkspaceUrisField('["file:///d%3A/projects/workspace"]'),
+      "d:/projects/workspace",
+    );
+  });
+
+  it("breaks annotation timestamp ties (within 2000ms) by activity/running status instead of alphabetical ID and excludes subagents", async () => {
+    interface TestSqliteMod {
+      DatabaseSync: new (location: string) => {
+        exec(sql: string): void;
+        close(): void;
+      };
+    }
+
+    const sqliteSpecifier = "node:sqlite";
+    let sqliteMod: TestSqliteMod | null = null;
+    try {
+      sqliteMod = (await import(sqliteSpecifier)) as TestSqliteMod;
+    } catch {
+      sqliteMod = null;
+    }
+    if (!sqliteMod || typeof sqliteMod.DatabaseSync !== "function") {
+      return;
+    }
+
+    const root = makeTempDir("ts-ctx-tiebreak-");
+    try {
+      mkdirSync(path.join(root, "annotations"), { recursive: true });
+
+      // Regression: bb... and be... share last_user_view_time.seconds = 1798240371;
+      // previously bb... < be... alphabetically locked onto the idle conversation!
+      writeFileSync(
+        path.join(root, "annotations", "bb111111-idle.pbtxt"),
+        'title: "Idle Conversation"\nlast_user_view_time {\n  seconds: 1798240371\n  nanos: 100000000\n}\n',
+        "utf8",
+      );
+      writeFileSync(
+        path.join(root, "annotations", "be222222-active.pbtxt"),
+        'title: "Active Running Conversation"\nlast_user_view_time {\n  seconds: 1798240371\n  nanos: 100000000\n}\n',
+        "utf8",
+      );
+      // Subagent with even NEWER last_user_view_time must NEVER be selected as active top-level!
+      writeFileSync(
+        path.join(root, "annotations", "aa000000-subagent.pbtxt"),
+        'title: "Subagent Worker"\nlast_user_view_time {\n  seconds: 1798240999\n  nanos: 900000000\n}\n',
+        "utf8",
+      );
+
+      const dbPath = path.join(root, "conversation_summaries.db");
+      const db = new sqliteMod.DatabaseSync(dbPath);
+      db.exec(`
+        CREATE TABLE conversation_summaries (
+          conversation_id TEXT PRIMARY KEY,
+          title TEXT,
+          status TEXT,
+          parent_conversation_id TEXT,
+          nesting_depth INTEGER,
+          agent_name TEXT,
+          workspace_uris TEXT,
+          last_user_input_time INTEGER,
+          last_modified_time INTEGER
+        );
+        CREATE TABLE conversation_parents (
+          conversation_id TEXT PRIMARY KEY,
+          parent_conversation_id TEXT
+        );
+        INSERT INTO conversation_summaries VALUES
+          ('bb111111-idle', 'Idle Conversation', 'CASCADE_RUN_STATUS_IDLE', '', 0, 'main', '["file:///d%3A/projects/idle-app"]', 1798240000, 1798240100),
+          ('be222222-active', 'Active Running Conversation', 'CASCADE_RUN_STATUS_RUNNING', '', 0, 'main', '["file:///d%3A/projects/active-app"]', 1798240370, 1798240372),
+          ('aa000000-subagent', 'Subagent Worker', 'CASCADE_RUN_STATUS_RUNNING', 'be222222-active', 1, 'helper', '["file:///d%3A/projects/active-app"]', 1798240999, 1798240999);
+        INSERT INTO conversation_parents VALUES
+          ('aa000000-subagent', 'be222222-active');
+      `);
+      db.close();
+
+      const resolver = new ContextResolver({ antigravityRoot: root });
       const active = await resolver.discoverActiveConversation(emptyRuntime());
 
       assert.ok(active);
-      assert.equal(active.conversationId, "orphan-child");
-      assert.equal(active.sessionRootId, "fallback-parent");
-      assert.equal(active.workspacePath, null);
+      assert.equal(active.conversationId, "be222222-active");
+      assert.equal(active.sessionRootId, "be222222-active");
+      assert.equal(active.workspacePath, "d:/projects/active-app");
+      assert.equal(active.status, "CASCADE_RUN_STATUS_RUNNING");
+      assert.equal(active.isRunning, true);
+      assert.equal(active.childCount, 1);
+
+      // listRecentConversations excludes subagents and enriches summaries from SQLite
+      const recent = await resolver.listRecentConversations(10, emptyRuntime());
+      assert.equal(recent.length, 2);
+      assert.equal(
+        recent.some((c) => c.conversationId === "aa000000-subagent"),
+        false,
+      );
+      const activeSummary = recent.find(
+        (c) => c.conversationId === "be222222-active",
+      );
+      assert.equal(activeSummary?.workspacePath, "d:/projects/active-app");
+      assert.equal(activeSummary?.childCount, 1);
+      assert.equal(activeSummary?.isRunning, true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("prefers fresh non-subagent runtime.lastActiveConversationId when lastEventAt exceeds top annotation timestamp", async () => {
+    const root = makeTempDir("ts-ctx-fresh-rt-");
+    try {
+      mkdirSync(path.join(root, "annotations"), { recursive: true });
+      writeFileSync(
+        path.join(root, "annotations", "conv-idle.pbtxt"),
+        'title: "Idle Chat"\nlast_user_view_time { seconds: 1798240371 nanos: 0 }\n',
+        "utf8",
+      );
+      writeFileSync(
+        path.join(root, "annotations", "conv-active.pbtxt"),
+        'title: "Active Chat"\nlast_user_view_time { seconds: 1798240360 nanos: 0 }\n',
+        "utf8",
+      );
+
+      const runtime: RuntimeStore = {
+        schemaVersion: 1,
+        updatedAt: 1798240380000,
+        lastActiveConversationId: "conv-active",
+        conversations: {
+          "conv-idle": {
+            conversationId: "conv-idle",
+            workspacePaths: [],
+            baseStatus: "idle",
+            statusChangedAt: 1798240300000,
+            lastEventAt: 1798240300000,
+            pulse: null,
+          },
+          "conv-active": {
+            conversationId: "conv-active",
+            workspacePaths: ["d:/projects/live"],
+            modelName: "model-alpha",
+            baseStatus: "working",
+            statusChangedAt: 1798240380000,
+            lastEventAt: 1798240380000,
+            lastMessagePulseAt: 1798240380000,
+            pulse: null,
+          },
+        },
+      };
+
+      const resolver = new ContextResolver({ antigravityRoot: root });
+      const active = await resolver.discoverActiveConversation(runtime);
+      assert.ok(active);
+      assert.equal(active.conversationId, "conv-active");
+      assert.equal(active.modelName, "model-alpha");
+      assert.equal(active.isRunning, true);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
