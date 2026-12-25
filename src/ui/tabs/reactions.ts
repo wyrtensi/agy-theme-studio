@@ -1,11 +1,17 @@
 import {
   ANIMATION_KINDS,
+  EFFECT_PLACEMENTS,
   TRIGGER_KEYS,
+  VARIATION_MODES,
+  ZONE_MODES,
   type AnimationKind,
+  type EffectPlacement,
   type EffectPulse,
   type ThemeRecipe,
   type TriggerConfig,
   type TriggerKey,
+  type VariationMode,
+  type ZoneMode,
 } from "../../shared/types.ts";
 import {
   compileSvgLocal,
@@ -19,7 +25,7 @@ import {
 } from "../app.ts";
 import type { I18nKey } from "../i18n.ts";
 
-const LIFECYCLE_TRIGGERS: readonly TriggerKey[] = [
+const CONVERSATION_TRIGGERS: readonly TriggerKey[] = [
   "messageSent",
   "firstPromptOfDay",
   "sessionStart",
@@ -30,13 +36,25 @@ const LIFECYCLE_TRIGGERS: readonly TriggerKey[] = [
   "turnCanceled",
 ];
 
-const TOOL_AND_SESSION_TRIGGERS: readonly TriggerKey[] = [
+const TOOL_TEST_TRIGGERS: readonly TriggerKey[] = [
   "toolCall:command",
   "toolCall:edit",
   "toolCall:browser",
   "toolCall:subagent",
-  "subagentFinished",
+  "toolCall:search",
+  "toolCall:mcp",
+  "toolCall:git",
+  "toolCall:test",
+  "testPassed",
+  "testFailed",
   "toolError",
+];
+
+const SESSION_SWARM_TRIGGERS: readonly TriggerKey[] = [
+  "subagentFinished",
+  "planReady",
+  "swarmActivity",
+  "checkpointCompacted",
   "burstActivity",
   "longRunMilestone",
   "contextHigh",
@@ -48,6 +66,10 @@ const CROSS_SESSION_TRIGGERS: readonly TriggerKey[] = [
   "otherSessionError",
   "otherSessionSignal",
 ];
+
+const VARIANT_POOL: readonly AnimationKind[] = ANIMATION_KINDS.filter(
+  (k) => k !== "none" && k !== "customSvgEffect",
+);
 
 const QUICK_SHOWCASE_EFFECTS: readonly AnimationKind[] = [
   "waterRippleUp",
@@ -62,6 +84,11 @@ const QUICK_SHOWCASE_EFFECTS: readonly AnimationKind[] = [
   "starlightDrift",
   "chromaticWave",
   "liquidCausticEdge",
+  "cometTrace",
+  "rippleRings",
+  "silkVeil",
+  "latticePulse",
+  "prismSpark",
 ];
 
 function defaultTriggerConfig(key: TriggerKey, recipe: ThemeRecipe): TriggerConfig {
@@ -231,9 +258,12 @@ function fallbackAccentColor(key: TriggerKey, current: ThemeRecipe): string {
   return defaultTriggerConfig(key, current).accentColor ?? current.seeds.primary;
 }
 
+type TriggerCat = "all" | "lifecycle" | "tools" | "swarm" | "crossSession";
+
 let previewPulse: EffectPulse | null = null;
 let lastFiredLabel: string | null = null;
 let triggerFilter: "all" | "enabled" = "all";
+let triggerCat: TriggerCat = "all";
 const expandedTriggers = new Set<TriggerKey>();
 
 export function renderReactionsTab(
@@ -304,21 +334,57 @@ export function renderReactionsTab(
     ),
   );
 
-  // 1b. Compact Reaction Scope Banner
+  // 1b. Compact Reaction Scope Banner (enriched session info + 1-click lock/pin)
   const rs = ctx.state.settings.reactionScope;
   const cs = ctx.state.settings.crossSessionSignals;
+  const activeCtx = ctx.state.activeContext;
   const lockedId = ctx.state.settings.lockedSessionId;
   const lockedMatch = lockedId
     ? ctx.state.recentConversations.find(
         (c) => c.sessionRootId === lockedId || c.conversationId === lockedId,
       )
     : undefined;
+  const focusConv = rs === "lockedSession" ? lockedMatch ?? activeCtx : activeCtx;
   const scopeText =
     rs === "lockedSession"
       ? ctx.tr("reactions.scope.lockedPrefix", {
           name: lockedMatch?.title || (lockedId ? lockedId.slice(0, 12) : ctx.tr("pins.unknown")),
         })
       : ctx.tr(`reactions.scope.${rs}` as I18nKey);
+  const focusDot = el("span", { className: "status-chip__dot" });
+  focusDot.style.backgroundColor = focusConv?.isRunning
+    ? "var(--status-info-fg)"
+    : focusConv?.status?.includes("ERROR")
+      ? "var(--status-danger-fg)"
+      : "var(--text-tertiary)";
+  const focusTargetId = focusConv?.sessionRootId ?? focusConv?.conversationId ?? null;
+  const lockQuickBtn = el("button", {
+    className: rs === "lockedSession" ? "btn btn--subtle btn--xs" : "btn btn--ghost btn--xs",
+    text: ctx.tr(rs === "lockedSession" ? "pins.sessions.locked" : "pins.sessions.lockReactions"),
+    attrs: { type: "button" },
+  });
+  lockQuickBtn.disabled = !focusTargetId;
+  lockQuickBtn.addEventListener("click", () => {
+    if (rs === "lockedSession") {
+      void ctx.updateSettings({ reactionScope: "active", lockedSessionId: null });
+    } else if (focusTargetId) {
+      void ctx.updateSettings({ reactionScope: "lockedSession", lockedSessionId: focusTargetId });
+    }
+  });
+  const pinQuickBtn = el("button", {
+    className: "btn btn--ghost btn--xs",
+    text: ctx.tr("pins.sessions.pinTheme"),
+    attrs: { type: "button" },
+  });
+  pinQuickBtn.disabled = !focusTargetId;
+  pinQuickBtn.addEventListener("click", () => {
+    if (!focusTargetId) return;
+    void ctx.pinTheme({
+      scope: focusConv?.sessionRootId ? "session" : "chat",
+      targetId: focusTargetId,
+      presetId: recipe.id,
+    });
+  });
   root.appendChild(
     el(
       "div",
@@ -326,15 +392,69 @@ export function renderReactionsTab(
       el(
         "div",
         { className: "workspace-bar__group" },
-        icon("activity", 13),
+        focusDot,
         el("span", { className: "muted", text: `${ctx.tr("reactions.scope.label")}:` }),
         el("strong", { text: scopeText }),
+        focusConv?.modelName ? el("span", { className: "w-chip", text: focusConv.modelName }) : null,
+        focusConv?.childCount && focusConv.childCount > 0
+          ? el("span", { className: "w-chip tabular", text: ctx.tr("pins.sessions.children", { n: focusConv.childCount }) })
+          : null,
       ),
+      el(
+        "div",
+        { className: "workspace-bar__group" },
+        pinQuickBtn,
+        lockQuickBtn,
+        createSwitch({
+          label: ctx.tr("reactions.cross.toggle"),
+          checked: cs.enabled,
+          onChange: (checked) => {
+            void ctx.updateSettings({ crossSessionSignals: { ...cs, enabled: checked } });
+          },
+        }),
+      ),
+    ),
+  );
+
+  // 1c. Compact Latency & Detection controls
+  const st = ctx.state.settings;
+  const numSetting = (labelKey: I18nKey, val: number, min: number, max: number, step: number, onSave: (n: number) => void): HTMLElement => {
+    const inp = el("input", {
+      className: "input input--mono",
+      attrs: { type: "number", min: String(min), max: String(max), step: String(step), value: String(val) },
+    });
+    inp.addEventListener("change", () => {
+      const n = Number(inp.value);
+      if (!Number.isFinite(n)) return;
+      const c = clampInt(n, min, max);
+      inp.value = String(c);
+      onSave(c);
+    });
+    return el("label", { className: "rx-num" }, el("span", { text: ctx.tr(labelKey) }), inp);
+  };
+  root.appendChild(
+    el(
+      "div",
+      { className: "rx-bar" },
+      el("span", { className: "field__label", text: ctx.tr("reactions.latency.title") }),
+      numSetting("reactions.latency.swapGap", st.minSwapGapMs, 0, 10000, 50, (n) => {
+        void ctx.updateSettings({ minSwapGapMs: n });
+      }),
+      numSetting("reactions.latency.cooldown", st.cooldownMs, 0, 60000, 100, (n) => {
+        void ctx.updateSettings({ cooldownMs: n });
+      }),
       createSwitch({
-        label: ctx.tr("reactions.cross.toggle"),
-        checked: cs.enabled,
+        label: ctx.tr("pins.passiveToggle"),
+        checked: st.passiveTranscriptTriggers,
         onChange: (checked) => {
-          void ctx.updateSettings({ crossSessionSignals: { ...cs, enabled: checked } });
+          void ctx.updateSettings({ passiveTranscriptTriggers: checked });
+        },
+      }),
+      createSwitch({
+        label: ctx.tr("reactions.latency.childSessions"),
+        checked: st.includeChildSessions !== false,
+        onChange: (checked) => {
+          void ctx.updateSettings({ includeChildSessions: checked });
         },
       }),
     ),
@@ -387,6 +507,9 @@ export function renderReactionsTab(
       trigger: key,
       color: resolvedColor,
       animation: resolvedAnim,
+      ...(cfg.placement ? { placement: cfg.placement } : {}),
+      ...(cfg.zoneMode ? { zoneMode: cfg.zoneMode } : {}),
+      ...(cfg.hueJitterDeg !== undefined ? { hueJitterDeg: cfg.hueJitterDeg } : {}),
       intensity: cfg.intensity,
       durationMs,
       createdAt: now,
@@ -402,6 +525,7 @@ export function renderReactionsTab(
       effect: mapTriggerToEffectName(key),
       color: resolvedColor,
       animation: resolvedAnim,
+      ...(cfg.placement ? { placement: cfg.placement } : {}),
       durationMs,
       autoReturnMs,
       intensity: cfg.intensity,
@@ -782,6 +906,61 @@ export function renderReactionsTab(
       }
     });
 
+    const makeSel = <T extends string>(curVal: T, vals: readonly T[], prefix: string, onPick: (v: T) => void): HTMLSelectElement => {
+      const s = el("select", { className: "select select--compact" });
+      for (const v of vals) {
+        const o = el("option", { text: ctx.tr(`${prefix}.${v}` as I18nKey), attrs: { value: v } });
+        if (v === curVal) o.selected = true;
+        s.appendChild(o);
+      }
+      s.addEventListener("change", () => onPick(s.value as T));
+      return s;
+    };
+
+    const placementSel = makeSel<EffectPlacement>(cfg.placement ?? "auto", EFFECT_PLACEMENTS, "reactions.zone", (v) => {
+      mutateTrigger(key, (d) => { d.placement = v; });
+    });
+    const zoneModeSel = makeSel<ZoneMode>(cfg.zoneMode ?? "fixed", ZONE_MODES, "reactions.mode", (v) => {
+      mutateTrigger(key, (d) => { d.zoneMode = v; });
+    });
+    const varModeSel = makeSel<VariationMode>(cfg.variationMode ?? "fixed", VARIATION_MODES, "reactions.mode", (v) => {
+      mutateTrigger(key, (d) => { d.variationMode = v; });
+    });
+
+    const jitterVal = el("span", { className: "field__value", text: `${Math.round(cfg.hueJitterDeg ?? 0)}°` });
+    const jitterRange = el("input", {
+      className: "studio-range",
+      attrs: { type: "range", min: "0", max: "45", step: "1", value: String(Math.round(cfg.hueJitterDeg ?? 0)) },
+    });
+    syncRangeTrack(jitterRange);
+    jitterRange.addEventListener("input", () => {
+      const n = clampInt(Number(jitterRange.value), 0, 45);
+      syncRangeTrack(jitterRange);
+      jitterVal.textContent = `${n}°`;
+      mutateTrigger(key, (d) => { d.hueJitterDeg = n; });
+    });
+
+    const chosenVariants = new Set<AnimationKind>(cfg.variants ?? []);
+    const variantsWrap = el("div", { className: "rx-chips" });
+    for (const vAnim of VARIANT_POOL) {
+      const chip = el("button", {
+        className: "rx-chip",
+        text: ctx.tr(`anim.${vAnim}` as I18nKey),
+        attrs: { type: "button", "aria-pressed": String(chosenVariants.has(vAnim)) },
+      });
+      chip.addEventListener("click", () => {
+        if (chosenVariants.has(vAnim)) chosenVariants.delete(vAnim);
+        else chosenVariants.add(vAnim);
+        chip.setAttribute("aria-pressed", String(chosenVariants.has(vAnim)));
+        const nextList = Array.from(chosenVariants);
+        mutateTrigger(key, (d) => {
+          if (nextList.length > 0) d.variants = nextList;
+          else delete d.variants;
+        });
+      });
+      variantsWrap.appendChild(chip);
+    }
+
     const tray = el(
       "div",
       { className: "trigger-tray" },
@@ -828,7 +1007,12 @@ export function renderReactionsTab(
           el("span", { className: "field__label", text: ctx.tr("reactions.cooldownMs") }),
           cooldownInput,
         ),
+        el("label", { className: "field" }, el("span", { className: "field__label", text: ctx.tr("reactions.placement") }), placementSel),
+        el("label", { className: "field" }, el("span", { className: "field__label", text: ctx.tr("reactions.zoneMode") }), zoneModeSel),
+        el("label", { className: "field" }, el("span", { className: "field__label", text: ctx.tr("reactions.variationMode") }), varModeSel),
+        el("label", { className: "field" }, el("span", { className: "field__label" }, el("span", { text: ctx.tr("reactions.hueJitter") }), jitterVal), jitterRange),
       ),
+      el("div", { className: "field" }, el("span", { className: "field__label", text: ctx.tr("reactions.variants") }), variantsWrap),
       customFragWrap,
     );
 
@@ -863,17 +1047,46 @@ export function renderReactionsTab(
     );
   }
 
-  const g1 = renderGroup("reactions.group.lifecycle", LIFECYCLE_TRIGGERS);
-  const g2 = renderGroup("reactions.group.tools", TOOL_AND_SESSION_TRIGGERS);
-  const g3 = renderGroup("reactions.group.crossSession", CROSS_SESSION_TRIGGERS);
+  // Category filter tabs for the 30 triggers
+  const catSeg = el("div", { className: "segmented", attrs: { role: "group", style: "margin-bottom: 10px;" } });
+  for (const c of [
+    { id: "all" as const, key: "reactions.cat.all" as I18nKey },
+    { id: "lifecycle" as const, key: "reactions.group.lifecycle" as I18nKey },
+    { id: "tools" as const, key: "reactions.group.tools" as I18nKey },
+    { id: "swarm" as const, key: "reactions.group.swarm" as I18nKey },
+    { id: "crossSession" as const, key: "reactions.group.crossSession" as I18nKey },
+  ]) {
+    const b = el("button", {
+      className: "segmented__btn",
+      text: ctx.tr(c.key),
+      attrs: { type: "button", "aria-pressed": String(triggerCat === c.id) },
+    });
+    b.addEventListener("click", () => {
+      triggerCat = c.id;
+      ctx.render();
+    });
+    catSeg.appendChild(b);
+  }
+  root.appendChild(catSeg);
 
-  if (!g1 && !g2 && !g3) {
+  const groups: Array<[TriggerCat, I18nKey, readonly TriggerKey[]]> = [
+    ["lifecycle", "reactions.group.lifecycle", CONVERSATION_TRIGGERS],
+    ["tools", "reactions.group.tools", TOOL_TEST_TRIGGERS],
+    ["swarm", "reactions.group.swarm", SESSION_SWARM_TRIGGERS],
+    ["crossSession", "reactions.group.crossSession", CROSS_SESSION_TRIGGERS],
+  ];
+  let rendered = 0;
+  for (const [cid, titleKey, keys] of groups) {
+    if (triggerCat !== "all" && triggerCat !== cid) continue;
+    const g = renderGroup(titleKey, keys);
+    if (g) {
+      root.appendChild(g);
+      rendered += 1;
+    }
+  }
+  if (rendered === 0) {
     root.appendChild(
       el("div", { className: "empty-state", text: ctx.tr("reactions.emptyEnabled") }),
     );
-  } else {
-    if (g1) root.appendChild(g1);
-    if (g2) root.appendChild(g2);
-    if (g3) root.appendChild(g3);
   }
 }

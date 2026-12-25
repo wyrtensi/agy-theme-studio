@@ -375,6 +375,16 @@ export function renderPresetsTab(
     });
   });
 
+  const publishBtn = el(
+    "button",
+    { className: "btn btn--ghost btn--xs", attrs: { type: "button" } },
+    icon("globe", 12),
+    el("span", { text: ctx.tr("app.publishStatic") }),
+  );
+  publishBtn.addEventListener("click", () => {
+    void ctx.applyTheme(selectedTheme.id, true);
+  });
+
   container.appendChild(
     el(
       "div",
@@ -385,7 +395,7 @@ export function renderPresetsTab(
         `${ctx.tr("app.editingTheme")}: `,
         el("strong", { text: selectedTheme.name }),
       ),
-      el("div", { className: "workspace-bar__group" }, pinSessionBtn, pinChatBtn),
+      el("div", { className: "workspace-bar__group" }, pinSessionBtn, pinChatBtn, publishBtn),
     ),
   );
 

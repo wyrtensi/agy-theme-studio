@@ -15,6 +15,7 @@ import type {
   BaseStatus,
   ContrastReport,
   CustomAssetRef,
+  EffectPlacement,
   EffectPulse,
   ExternalDataSourceConfig,
   ModePairPin,
@@ -79,6 +80,10 @@ export interface ActiveContextSnapshot {
   workspacePath: string | null;
   lastUserViewMs: number | null;
   source?: string;
+  status?: string | null;
+  modelName?: string | null;
+  childCount?: number;
+  isRunning?: boolean;
 }
 
 export interface ConversationSummarySnapshot {
@@ -87,6 +92,10 @@ export interface ConversationSummarySnapshot {
   lastUserViewMs: number | null;
   sessionRootId: string | null;
   workspacePath: string | null;
+  status?: string | null;
+  modelName?: string | null;
+  childCount?: number;
+  isRunning?: boolean;
 }
 
 export interface LiveStateSnapshot {
@@ -120,8 +129,9 @@ export interface StudioState {
   liveState: LiveStateSnapshot;
   diagnostics: DiagnosticsSnapshot;
   applyBanner: {
-    kind: "seedsChanged" | "modeMismatch";
+    kind: "seedsChanged" | "modeMismatch" | "hostPreset";
     themeName: string;
+    themeId?: string;
     mode: ThemeMode;
     hostMode?: ThemeMode | null;
     hint?: string;
@@ -195,6 +205,7 @@ export interface StudioContext {
     effect: string;
     color?: string;
     animation?: AnimationKind;
+    placement?: EffectPlacement;
     durationMs?: number;
     autoReturnMs?: number;
     intensity?: number;
@@ -626,11 +637,12 @@ function defaultSettings(): SettingsStore {
     paused: false,
     language: "en",
     activeHostMode: "dark",
-    cooldownMs: 4000,
-    minSwapGapMs: 1200,
+    cooldownMs: 1500,
+    minSwapGapMs: 250,
     doneAutoReturnMs: 8000,
     workingTimeoutMs: 600000,
-    passiveTranscriptTriggers: false,
+    passiveTranscriptTriggers: true,
+    includeChildSessions: true,
     longRunMilestonesMs: [60000, 180000],
     contextHighThreshold: 0.85,
     reactionScope: "active",
@@ -971,26 +983,15 @@ function ingestSnapshot(data: Record<string, unknown>): void {
     state.activeContext = isRecord(data.activeContext)
       ? {
           conversationId: String(data.activeContext.conversationId ?? ""),
-          title:
-            typeof data.activeContext.title === "string"
-              ? data.activeContext.title
-              : null,
-          sessionRootId:
-            typeof data.activeContext.sessionRootId === "string"
-              ? data.activeContext.sessionRootId
-              : null,
-          workspacePath:
-            typeof data.activeContext.workspacePath === "string"
-              ? data.activeContext.workspacePath
-              : null,
-          lastUserViewMs:
-            typeof data.activeContext.lastUserViewMs === "number"
-              ? data.activeContext.lastUserViewMs
-              : null,
-          source:
-            typeof data.activeContext.source === "string"
-              ? data.activeContext.source
-              : undefined,
+          title: typeof data.activeContext.title === "string" ? data.activeContext.title : null,
+          sessionRootId: typeof data.activeContext.sessionRootId === "string" ? data.activeContext.sessionRootId : null,
+          workspacePath: typeof data.activeContext.workspacePath === "string" ? data.activeContext.workspacePath : null,
+          lastUserViewMs: typeof data.activeContext.lastUserViewMs === "number" ? data.activeContext.lastUserViewMs : null,
+          source: typeof data.activeContext.source === "string" ? data.activeContext.source : undefined,
+          status: typeof data.activeContext.status === "string" ? data.activeContext.status : null,
+          modelName: typeof data.activeContext.modelName === "string" ? data.activeContext.modelName : null,
+          childCount: typeof data.activeContext.childCount === "number" ? data.activeContext.childCount : 0,
+          isRunning: data.activeContext.isRunning === true,
         }
       : null;
   }
@@ -1003,6 +1004,10 @@ function ingestSnapshot(data: Record<string, unknown>): void {
         lastUserViewMs: typeof c.lastUserViewMs === "number" ? c.lastUserViewMs : null,
         sessionRootId: typeof c.sessionRootId === "string" ? c.sessionRootId : null,
         workspacePath: typeof c.workspacePath === "string" ? c.workspacePath : null,
+        status: typeof c.status === "string" ? c.status : null,
+        modelName: typeof c.modelName === "string" ? c.modelName : null,
+        childCount: typeof c.childCount === "number" ? c.childCount : 0,
+        isRunning: c.isRunning === true,
       }));
   }
   if (isRecord(data.conversationStatuses)) {
@@ -1173,6 +1178,7 @@ function renderBanners(): void {
   if (state.applyBanner) {
     const ab = state.applyBanner;
     const isMismatch = ab.kind === "modeMismatch";
+    const isHostPreset = ab.kind === "hostPreset";
     const modeLabel = t(
       state.language,
       ab.mode === "dark" ? "app.mode.dark" : "app.mode.light",
@@ -1188,7 +1194,9 @@ function renderBanners(): void {
           mode: modeLabel,
           hostMode: hostModeLabel,
         })
-      : t(state.language, "banner.seedsChangedTitle");
+      : isHostPreset
+        ? t(state.language, "banner.hostPresetTitle")
+        : t(state.language, "banner.seedsChangedTitle");
     const descText = isMismatch
       ? t(state.language, "banner.modeMismatchBody", {
           name: ab.themeName,
@@ -1197,8 +1205,20 @@ function renderBanners(): void {
         })
       : ab.hint && ab.hint.trim().length > 0
         ? ab.hint
-        : t(state.language, "banner.seedsChangedBody");
+        : t(state.language, isHostPreset ? "banner.hostPresetBody" : "banner.seedsChangedBody");
 
+    const actions = el("div", { className: "workspace-bar__group" });
+    if (ab.themeId && !isMismatch) {
+      const pubBtn = el("button", {
+        className: "btn btn--xs",
+        text: t(state.language, "app.publishStatic"),
+        attrs: { type: "button" },
+      });
+      pubBtn.addEventListener("click", () => {
+        void studioCtx.applyTheme(ab.themeId!, true);
+      });
+      actions.appendChild(pubBtn);
+    }
     const dismissBtn = el(
       "button",
       {
@@ -1211,6 +1231,7 @@ function renderBanners(): void {
       state.applyBanner = null;
       renderBanners();
     });
+    actions.appendChild(dismissBtn);
 
     banners.push(
       el(
@@ -1227,7 +1248,7 @@ function renderBanners(): void {
             el("div", { className: "banner__desc", text: descText }),
           ),
         ),
-        dismissBtn,
+        actions,
       ),
     );
   }
@@ -1543,6 +1564,7 @@ const studioCtx: StudioContext = {
         state.applyBanner = {
           kind: "modeMismatch",
           themeName: target.name,
+          themeId: target.id,
           mode: target.mode,
           hostMode,
         };
@@ -1550,10 +1572,16 @@ const studioCtx: StudioContext = {
         state.applyBanner = {
           kind: "seedsChanged",
           themeName: target.name,
+          themeId: target.id,
           mode: target.mode,
         };
       } else {
-        state.applyBanner = null;
+        state.applyBanner = {
+          kind: "hostPreset",
+          themeName: target.name,
+          themeId: target.id,
+          mode: target.mode,
+        };
       }
       notify(
         publishStatic === true
@@ -1585,6 +1613,7 @@ const studioCtx: StudioContext = {
       state.applyBanner = {
         kind: "modeMismatch",
         themeName: target.name,
+        themeId: target.id,
         mode: target.mode,
         hostMode: serverHostMode,
         hint: typeof res.applyHint === "string" ? res.applyHint : undefined,
@@ -1593,8 +1622,17 @@ const studioCtx: StudioContext = {
       state.applyBanner = {
         kind: "seedsChanged",
         themeName: target.name,
+        themeId: target.id,
         mode: target.mode,
         hint: typeof res.applyHint === "string" ? res.applyHint : undefined,
+      };
+    } else if (typeof res.hostPresetHint === "string" && res.hostPresetHint.trim()) {
+      state.applyBanner = {
+        kind: "hostPreset",
+        themeName: target.name,
+        themeId: target.id,
+        mode: target.mode,
+        hint: res.hostPresetHint,
       };
     } else {
       state.applyBanner = null;
@@ -1701,6 +1739,7 @@ const studioCtx: StudioContext = {
         trigger: "agentCustom",
         color: args.color,
         animation: args.animation ?? "waterRippleUp",
+        ...(args.placement ? { placement: args.placement } : {}),
         intensity: args.intensity ?? 0.36,
         durationMs: args.durationMs ?? 2600,
         createdAt: now,
