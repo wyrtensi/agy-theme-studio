@@ -30,18 +30,12 @@ Use this skill when the user asks to design, tweak, bake WebGL2 shaders for, swi
 | `get_asset_preview` | *(App tool)* Fetch a base64 data URI preview of a bundled asset (`assets/bundled/` or `assets/bundled/thumbs/`) or uploaded custom asset for Studio UI inspection. |
 | `bake_shader_wallpaper` | *(App tool)* Deterministically bake a `ShaderSurfaceConfig` into a seamless animated (or static) `.webp` asset stored in `${PLUGIN_DATA}/custom-assets/` using headless Chrome WebGL2 + `ffmpeg` (`libwebp_anim`), returning a `customAsset` reference ready to attach to a surface. |
 
-## Built-In Preset Fleet (21 Presets)
+## Built-In Preset Fleet (17 Presets)
 
-- **15 Forward-Looping WebGL2 Shader Presets** (all `30` animated `.webp` loops pre-baked at `1920x1200 @ 20 fps`, `40` frames / `2.0s` loop, `<= 3.74 MiB` each, `36.07 MiB` total incl. `30` `320x200` thumbs in `assets/bundled/thumbs/`; zero ping-pong reversal; original `layered` compositions preserved as fallback):
-  - **4 Non-Abstract Procedural WebGL2 Scenes** (dramatic `home`, reading-safe center corridor `chat`):
-    - `rainy-midnight-glass` (dark, `rainWindow`: staggered rain streaks + soft city bokeh)
-    - `alpine-starlight-ridge` (dark, `starlightHorizon`: Milky Way, twinkling stars, 3 alpine ridges, lake reflection)
-    - `botanical-sunlit-glass` (light, `sunlitCanopy`: golden morning sunbeams, dappled bokeh, swaying leaves)
-    - `moonlit-coastal-tide` (dark, `oceanHorizon`: moonlit ocean swells, horizon shimmer, distant lighthouse beam)
-  - **11 Abstract & Atmospheric Shader Presets:**
-    - `deep-indigo` (`fluidCaustics` home / `meshGradient` chat + `readingCorridor`), `alabaster-daylight` (`grainGradient` home & chat + `readingCorridor`), `calm-space-observatory` (`smokeRing` / `meshGradient`), `midnight-ridge` (`water` / `meshGradient`), `pixel-dusk` (`flutedGlass` / `meshGradient`), `aurora-silk` (`oklchAurora` / `oklchAurora`), `topographic-dusk` (`warp` / `grainGradient`), `forest-firefly-canopy` (`godRays` / `meshGradient`), `monochrome-ink` (`liquidMetal` / `grainGradient` + `readingCorridor`), `paper-editorial` (`flutedGlass` / `grainGradient`), `bioluminescent-drift` (`neuroNoise` / `meshGradient` + `readingCorridor`).
-- **6 Scenic Architectural/Weather Presets (Layered SVG):**
-  - `kyoto-rain-shrine`, `lighthouse-storm-coast`, `sunlit-greenhouse`, `neon-rain-alley`, `sakura-evening-window`, `hearth-observatory` — crisp layered vector compositions built from 16 composable SVG layers.
+- **11 Forward-Looping WebGL2 Shader Presets** (`22` animated `.webp` loops pre-baked at `1920x1200 @ 20 fps`, `40` frames / `2.0s` loop, `<= 3.74 MiB` max single file, zero ping-pong reversal; original `layered` compositions preserved on flagship themes):
+  - `deep-indigo` (`fluidCaustics` home / `meshGradient` chat + `readingCorridor`), `alabaster-daylight` (`grainGradient` home & chat + `readingCorridor`), `calm-space-observatory` (`smokeRing` / `meshGradient`), `midnight-ridge` (`water` / `meshGradient`), `pixel-dusk` (`flutedGlass` / `meshGradient`), `aurora-silk` (`oklchAurora` / `oklchAurora`), `topographic-dusk` (`warp` / `grainGradient`), `forest-firefly-canopy` (`godRays` / `meshGradient`), `monochrome-ink` (`liquidMetal` / `grainGradient` + `readingCorridor`), `paper-editorial` (`flutedGlass` / `grainGradient`), `bioluminescent-drift` (`neuroNoise` / `meshGradient` + `readingCorridor`).
+- **6 Photographic/Painterly Scenic `bundledAsset` Themes** (`12` static matte-graded `1920x1200` WebP pairs with reading-safe center corridors on `chat`, `320x200` thumbs, zero clipart scenes; combined `assets/bundled/` footprint `29.58 MiB` across 34 WebPs + 34 thumbs):
+  - `rainy-midnight-glass` (dark), `alpine-starlight-ridge` (dark), `moonlit-coastal-tide` (dark), `kyoto-rain-shrine` (dark), `botanical-sunlit-glass` (light), `sakura-evening-window` (light).
 
 ## Workflow Best Practices
 
@@ -49,7 +43,7 @@ Use this skill when the user asks to design, tweak, bake WebGL2 shaders for, swi
 2. **Prefer `baseThemeId` patches:** When making targeted adjustments (accent color, shader palette/speed/vignette tweak, new layer), pass `baseThemeId` plus only the changed `seeds`, `syntax`, `surfaces`, or `triggers` to `save_theme`.
 3. **Bake custom shaders before applying live:** When creating or modifying a custom `mode: "shader"` surface, call `bake_shader_wallpaper` to produce a seamless animated `.webp` asset (`<= 4 MiB`), attach the resulting `customAsset` (or update the surface), and then `save_theme` + `apply_theme`.
 4. **Never reuse reserved built-in labels:** Do not name themes `Default`, `Default Dark`, `Default Light`, `Legacy Dark`, `Legacy Light`, `Catppuccin`, `Everforest`, `Gruvbox Material`, `Dracula`, `Monokai`, `Nord`, `One Dark Pro`, `One Light`, `Solarized Dark`, `Solarized Light`, `Tokyo Night`, or `Vesper`.
-5. **Always report `seedsChanged`:** When `apply_theme` returns `seedsChanged: true`, explicitly remind the user to click **Apply** on **AGY Theme Studio** in Appearance settings so the updated base UI `seeds` and `syntax` tokens take effect. Wallpapers (SVG and baked WebP) and 60 FPS animations update live without Apply.
+5. **Always report `hostPresetHint` and `seedsChanged`:** `apply_theme` always returns `hostPresetHint` explaining that **Settings > Appearance > Preset -> AGY Theme Studio** (or plugin card **Apply**) must be selected once for live slot updates to display, even when `seedsChanged === false`. When `seedsChanged: true`, also remind the user to click **Apply** so updated base UI `seeds` and `syntax` tokens take effect.
 
 ## WCAG AA & Chat Readability Rules
 
@@ -69,9 +63,9 @@ Each theme defines three independent surfaces: `home`, `chat`, and `chatColumn` 
 
 ### 15 WebGL2 Shader Kinds (Forward-Only Seamless Looping)
 
-Powered by `@paper-design/shaders` (Apache-2.0) + 6 natively periodic custom GLSL shaders:
+Powered by `@paper-design/shaders` (Apache-2.0) + periodic custom GLSL shaders:
 - **Paper Shaders (9, dual-phase forward linear crossfade — zero ping-pong):** `meshGradient`, `grainGradient`, `liquidMetal`, `godRays`, `water`, `flutedGlass`, `smokeRing`, `neuroNoise`, `warp`.
-- **Custom Periodic GLSL Shaders (6):** `oklchAurora`, `fluidCaustics`, `rainWindow`, `starlightHorizon`, `sunlitCanopy`, `oceanHorizon`.
+- **Custom Periodic GLSL Shaders (2 full + 4 scenic-compat aliases):** `oklchAurora`, `fluidCaustics`, plus `rainWindow`, `starlightHorizon`, `sunlitCanopy`, and `oceanHorizon` (kept as periodic atmospheric fallback kinds while the 6 scenic presets ship photographic/painterly `bundledAsset` WebP artwork).
 
 All shaders share `colors`, `colorBack`, `speed`, `scale`, `distortion`, `swirl`, `softness`, `grain`, `vignette`, `seed`, and optional `params` (including `readingCorridor: 0..0.92` on `chat` surfaces to calm the central reading column while framing margins/horizons).
 
@@ -94,11 +88,19 @@ When authoring `customSvg` or `svgFragment`:
 
 Pinning only `dark` for a project leaves `light` inheriting from the nearest parent scope.
 
-## 21 Triggers, Session Reaction Routing & 19 Optical Animations
+### 6 Native Hooks, Low-Latency Watcher & Session Detection
 
-- **Dialog & activity triggers (21):** `messageSent`, `sessionStart`, `chatSwitched`, `thinkingTurn`, `turnDone`, `turnError`, `turnCanceled`, `toolCall:command`, `toolCall:edit`, `toolCall:browser`, `toolCall:subagent`, `toolError`, `longRunMilestone`, `contextHigh`, `agentCustom`, `firstPromptOfDay`, `subagentFinished`, `burstActivity`, plus 3 cross-session background signals: `otherSessionDone` (`edgeBeacon`), `otherSessionError` (`cornerFlare`), `otherSessionSignal` (`horizonShimmer`).
-- **Session-scoped reaction routing (`app_update_settings`):** `reactionScope` (`active` | `lockedSession` | `all`), `lockedSessionId`, and `crossSessionSignals` (`enabled`, `onDone`, `onError`, `onSubagentFinished`, `onLongRun`). Cross-session signals emit a peripheral pulse only — they never hijack the active chat theme or primary `baseStatus`.
-- **Pure-vector 60 FPS animations (19):** `none`, `waterRippleUp`, `sweep`, `halo`, `breathe`, `crossfade`, `dualPulse`, `customSvgEffect`, `prismRefraction`, `emberRise`, `auroraCurtain`, `sonarPing`, `petalDrift`, `edgeBeacon`, `cornerFlare`, `horizonShimmer`, `starlightDrift`, `chromaticWave`, `liquidCausticEdge`. All built-in effects use pure-vector cubic-Bezier geometry and layered gradients (zero `<feTurbulence>` / `<feDisplacementMap>` filter pixelation).
+- **Hooks (`hooks.json`, `timeout: 5`, fail-open `{}`):** `SessionStart`, `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse`, `Stop`. Tool classifier maps `command`, `edit`, `browser`, `subagent`, `search`, `mcp`, `git`, `test`, `swarmActivity`, and `planReady`; `PostToolUse` emits `testPassed`, `testFailed`, `toolError`, and `subagentFinished` immediately.
+- **Defaults & watcher reliability:** `minSwapGapMs: 250`, `cooldownMs: 1500`, `passiveTranscriptTriggers: true`, `includeChildSessions: true`, debounces (`40ms` annotations / `8ms` runtime), `350ms` unref'd `statSync` poll on `runtime.json`, direct `fs.watch` (`60ms` debounce) on active `transcript.jsonl` + `1500ms` fallback poll.
+- **Session detection:** millisecond `seconds + nanos` annotation parsing, read-only SQLite `conversation_summaries` + `conversation_parents` (graceful fallback), subagent exclusion & `sessionRootId` chaining, tie-breaking within `2000ms` by `lastEventAt` / `last_user_input_time` / `CASCADE_RUN_STATUS_RUNNING` instead of alphabetical ID.
+
+## 30 Triggers, 11 Zones, Variability & 24 Optical Animations
+
+- **Dialog, tool & cross-session triggers (30):** `messageSent`, `sessionStart`, `chatSwitched`, `thinkingTurn`, `turnDone`, `turnError`, `turnCanceled`, `toolCall:command`, `toolCall:edit`, `toolCall:browser`, `toolCall:subagent`, `toolCall:search`, `toolCall:mcp`, `toolCall:git`, `toolCall:test`, `testPassed`, `testFailed`, `planReady`, `swarmActivity`, `checkpointCompacted`, `toolError`, `longRunMilestone`, `contextHigh`, `agentCustom`, `firstPromptOfDay`, `subagentFinished`, `burstActivity`, `otherSessionDone` (`edgeBeacon`), `otherSessionError` (`cornerFlare`), `otherSessionSignal` (`horizonShimmer`).
+- **Session-scoped reaction routing (`app_update_settings`):** `reactionScope` (`active` | `lockedSession` | `all`), `lockedSessionId`, `includeChildSessions`, and `crossSessionSignals` (`enabled`, `onDone`, `onError`, `onSubagentFinished`, `onLongRun`). Cross-session signals emit a peripheral pulse only — they never hijack the active chat theme or primary `baseStatus`.
+- **11 placement zones (`placement`):** `auto`, `composerBottom`, `topEdge`, `leftRail`, `rightRail`, `bothRails`, `corners`, `topCorners`, `bottomCorners`, `perimeter`, `ambientWash`.
+- **Variability fields on `TriggerConfig` / `EffectPulse`:** `zoneMode` (`fixed` | `alternate` | `random`), `variationMode` (`fixed` | `cycle` | `random` | `escalate`), `variants` (`AnimationKind[]`), `hueJitterDeg` (`0..45`).
+- **Pure-vector 60 FPS animations (24):** `none`, `waterRippleUp`, `sweep`, `halo`, `breathe`, `crossfade`, `dualPulse`, `customSvgEffect`, `prismRefraction`, `emberRise`, `auroraCurtain`, `sonarPing`, `petalDrift`, `edgeBeacon`, `cornerFlare`, `horizonShimmer`, `starlightDrift`, `chromaticWave`, `liquidCausticEdge`, `cometTrace`, `rippleRings`, `silkVeil`, `latticePulse`, `prismSpark`. All built-in effects use pure-vector cubic-Bezier geometry and layered gradients (zero `<feTurbulence>` / `<feDisplacementMap>` filter pixelation).
 
 Use `trigger_effect` intentionally for meaningful milestones rather than rapid repeated pulses — the platform file watcher coalesces updates over ~1-2 seconds.
 
