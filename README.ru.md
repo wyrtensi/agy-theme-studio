@@ -12,14 +12,15 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-34d399?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D20.19%20%7C%2022%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
-[![Presets](https://img.shields.io/badge/presets-21%20(15%20WebGL2%20%2B%206%20SVG)-818cf8?style=flat-square)](#визуальная-галерея)
-[![Effects](https://img.shields.io/badge/effects-19%20animations%20%7C%2021%20triggers-22d3ee?style=flat-square)](#маршрутизация-реакций-и-кросс-сессионные-сигналы)
+[![Presets](https://img.shields.io/badge/presets-17%20(11%20WebGL2%20%2B%206%20scenic)-818cf8?style=flat-square)](#визуальная-галерея)
+[![Hooks](https://img.shields.io/badge/hooks-6%20native%20lifecycle-6366f1?style=flat-square)](#6-нативных-хуков-низкозадержечный-вотчер-и-определение-сессий)
+[![Effects](https://img.shields.io/badge/effects-24%20animations%20%7C%2030%20triggers%20%7C%2011%20zones-22d3ee?style=flat-square)](#маршрутизация-реакций-и-кросс-сессионные-сигналы)
 [![Widgets](https://img.shields.io/badge/widgets-14%20styles%20%7C%2012%20placements-38bdf8?style=flat-square)](#виджеты-и-внешние-источники-данных)
 [![Privacy](https://img.shields.io/badge/privacy-local--first%20%7C%20zero%20telemetry-0f172a?style=flat-square)](#приватность-и-безопасность)
 
 **[English (README.md)](README.md)** · **[Русский](README.ru.md)**
 
-Open-source визуальная студия тем, движок **прямых бесшовных WebGL2-шейдеров 1920&times;1200@20fps** и анимированных SVG-обоев, спокойные коридоры чтения в чате, **19 чисто векторных оптических эффектов**, маршрутизация реакций по сессиям (**21 триггер**), валидатор контраста WCAG AA и **адаптивные живые HUD-виджеты (12 позиций)** — единый самодостаточный плагин для Antigravity.
+Open-source визуальная студия тем, движок **прямых бесшовных WebGL2-шейдеров 1920&times;1200@20fps** и матовых фотореалистичных/живописных обоев, спокойные коридоры чтения в чате, **6 нативных хуков Antigravity**, **24 чисто векторных оптических эффекта**, **30 триггеров** в **11 зонах размещения** с маршрутизацией реакций по сессиям, валидатор контраста WCAG AA и **адаптивные живые HUD-виджеты (14 стилей, 12 позиций)** — единый самодостаточный плагин для Antigravity.
 
 </div>
 
@@ -27,9 +28,9 @@ Open-source визуальная студия тем, движок **прямы�
 
 ## Визуальная галерея
 
-### Коллекция пресетов (15 WebGL2-шейдеров + 6 сюжетных векторных тем)
+### Коллекция пресетов (11 WebGL2-шейдеров + 6 сюжетных тем)
 
-![Галерея 21 встроенного пресета AGY Theme Studio](docs/assets/showcase-themes.png)
+![Галерея пресетов AGY Theme Studio](docs/assets/showcase-themes.png)
 
 ### Коридоры чтения и адаптивные виджеты (Dark и Light)
 
@@ -46,24 +47,24 @@ Open-source визуальная студия тем, движок **прямы�
 ```mermaid
 flowchart LR
     subgraph Engine["Движок тем и графики"]
-        S["WebGL2 Shader Engine (9 Paper + 6 Periodic GLSL)"]
-        B["Forward-Loop бейкер (Chrome + ffmpeg libwebp_anim)"]
-        V["Векторные эффекты (19 пульсов 60fps)"]
+        S["WebGL2 Shader Engine (9 Paper + 2 Periodic GLSL)"]
+        B["Forward-Loop бейкер и обработчик сцен (WebP)"]
+        V["Векторные эффекты (24 пульса, 11 зон)"]
         C["WCAG AA валидатор и авто-фикс"]
-        W["Рендер HUD-виджетов (12 позиций)"]
+        W["Рендер HUD-виджетов (14 стилей)"]
     end
 
     subgraph Runtime["Локальный MCP-рантайм"]
         M["MCP-сервер (16 публичных + 7 App-инструментов)"]
-        H["Lifecycle Hook (SessionStart / PreInvocation / Stop)"]
-        R["Маршрутизатор реакций (active / lockedSession / all)"]
+        H["6 нативных хуков (Start / Invoke / Tool / Stop)"]
+        R["Маршрутизатор реакций и сессий (SQLite)"]
         UI["Студия из 6 вкладок (автономный HTML, CSP none)"]
         DS["Источники данных (httpJson / jsonFile / push)"]
     end
 
     subgraph Disk["Локальное хранилище и слоты хоста"]
         P["PLUGIN_DATA (рецепты, пины, widgets.json)"]
-        A["assets/bundled (30 WebP @ 1920x1200 / 20fps)"]
+        A["assets/bundled (34 WebP @ 1920x1200)"]
         L["themes/live-dark.json и live-light.json"]
     end
 
@@ -79,31 +80,33 @@ flowchart LR
 
 ---
 
-## Ключевые возможности (v1.0.0)
+## Ключевые возможности
 
-- **21 курируемый встроенный пресет (15 прямых WebGL2-шейдеров + 6 сюжетных векторных):**
-  - **4 новых неабстрактных процедурных WebGL2-сцены** (выразительный `home` и спокойный коридор чтения `chat`):
-    - `rainy-midnight-glass` (dark, `rainWindow`) — непрерывные капли и струи дождя по ночному стеклу с мягким городским боке.
-    - `alpine-starlight-ridge` (dark, `starlightHorizon`) — Млечный Путь, мерцающие звёзды, 3 альпийских хребта и отражение в озере.
-    - `botanical-sunlit-glass` (light, `sunlitCanopy`) — золотые утренние лучи, солнечное боке и мягко колышущаяся листва.
-    - `moonlit-coastal-tide` (dark, `oceanHorizon`) — лунные океанские волны, блик на горизонте, звёзды и далёкий луч маяка.
-  - **11 абстрактных и атмосферных шейдерных пресетов:**
+- **17 курируемых встроенных пресетов (11 WebGL2-шейдеров + 6 фотореалистичных/живописных сцен):**
+  - **6 сюжетных `bundledAsset`-тем** (статические матовые WebP-пары `1920x1200` с плавными **коридорами чтения** в `chat`, миниатюрами `320x200` и деликатными краевыми акцентами на `chatColumn` — без клипарта):
+    - `rainy-midnight-glass` (dark) — ночное стекло в каплях дождя с мягким тёплым и индиго боке города по краям.
+    - `alpine-starlight-ridge` (dark) — сумеречный альпийский хребет под Млечным Путём с отражением в озере.
+    - `moonlit-coastal-tide` (dark) — тёмные океанские волны под серебряной луной и туманным горизонтом.
+    - `kyoto-rain-shrine` (dark) — каменный сад храма в Киото в сумерках под дождём с мягким отблеском фонарей по краям.
+    - `botanical-sunlit-glass` (light) — матовое стекло оранжереи с мягким утренним светом и силуэтами листвы по краям.
+    - `sakura-evening-window` (light) — минималистичное деревянное окно с бледной сакурой на закате по краям кадра.
+  - **11 прямых WebGL2-шейдерных пресетов** (анимированные `1920x1200 @ 20 fps`, 40 кадров / цикл 2.0с):
     - `deep-indigo` (dark, флагман) — `fluidCaustics` на Home, спокойный `meshGradient` + `readingCorridor` в Chat.
     - `alabaster-daylight` (light, флагман) — тёплый скандинавский `grainGradient` на Home и в Chat + `readingCorridor`.
     - `calm-space-observatory` (dark), `midnight-ridge` (dark), `pixel-dusk` (dark), `aurora-silk` (dark), `topographic-dusk` (dark), `forest-firefly-canopy` (dark), `monochrome-ink` (dark), `paper-editorial` (light) и `bioluminescent-drift` (dark).
-  - **6 сюжетных архитектурных и погодных пресетов (слоёный SVG):**
-    - `kyoto-rain-shrine`, `lighthouse-storm-coast`, `sunlit-greenhouse`, `neon-rain-alley`, `sakura-evening-window` и `hearth-observatory`.
 - **Прямой бесшовный цикл (без пинг-понга):**
-  - **6 нативно периодических GLSL-шейдеров** (`oklchAurora`, `fluidCaustics`, `rainWindow`, `starlightHorizon`, `sunlitCanopy`, `oceanHorizon`) зацикливаются по строго монотонной тороидальной фазе.
-  - **9 шейдеров `@paper-design/shaders`** (`meshGradient`, `grainGradient`, `liquidMetal`, `godRays`, `water`, `flutedGlass`, `smokeRing`, `neuroNoise`, `warp`) используют **двухфазное прямое перекрёстное смешивание в линейном цветовом пространстве** (`fboA`/`fboB` со сдвигом на полцикла) — ноль откатов назад и швов!
+  - Нативно периодические GLSL-шейдеры (`oklchAurora`, `fluidCaustics`) зацикливаются по строго монотонной тороидальной фазе.
+  - **9 шейдеров `@paper-design/shaders`** (`meshGradient`, `grainGradient`, `liquidMetal`, `godRays`, `water`, `flutedGlass`, `smokeRing`, `neuroNoise`, `warp`) используют **двухфазное прямое перекрёстное смешивание в линейном цветовом пространстве** (`fboA`/`fboB` со сдвигом на полцикла) — ноль откатов назад и швов.
   - Фильтрация `gl.LINEAR` во всех проходах и мягкий пространственный дизеринг (`<= 0.012`) против бэндинга.
-- **Спокойный коридор чтения (`readingCorridor`):**
-  - Выразительный полноэкранный `home` сочетается со спокойной матовой центральной областью чтения/письма в `chat`, обрамлённой световыми полями и горизонтами (ползунок `0–90%` во вкладке `Wallpapers`).
-- **19 чисто векторных оптических анимаций и 21 триггер:**
-  - Базовые 13 (`none`, `waterRippleUp`, `sweep`, `halo`, `breathe`, `crossfade`, `dualPulse`, `customSvgEffect`, `prismRefraction`, `emberRise`, `auroraCurtain`, `sonarPing`, `petalDrift`) плюс **6 периферийных эффектов** (`edgeBeacon`, `cornerFlare`, `horizonShimmer`, `starlightDrift`, `chromaticWave`, `liquidCausticEdge`).
-  - Построены на многослойной HiDPI-геометрии кривых Безье и градиентах — ноль пикселизации `<feTurbulence>` / `<feDisplacementMap>`.
+- **Спокойный коридор чтения:**
+  - Выразительный полноэкранный `home` сочетается со спокойной матовой центральной областью чтения/письма в `chat`, обрамлённой световыми полями и горизонтами (ползунок `0–90%` для шейдерных поверхностей `chat`; встроенные матовые коридоры для всех 6 сюжетных тем).
+- **6 нативных хуков Antigravity и 10-категорийная классификация инструментов:**
+  - Регистрирует `SessionStart`, `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse` и `Stop` (`timeout: 5`), классифицируя вызовы на `command`, `edit`, `browser`, `subagent`, `search`, `mcp`, `git`, `test`, `swarmActivity` и `planReady`.
+- **30 триггеров, 24 чисто векторных эффекта, 11 зон и вариативность:**
+  - Базовые 19 анимаций плюс 5 новых чисто векторных (`cometTrace`, `rippleRings`, `silkVeil`, `latticePulse`, `prismSpark`) — ноль пикселизации `<feTurbulence>` / `<feDisplacementMap>`.
+  - **11 зон размещения** (`auto`, `composerBottom`, `topEdge`, `leftRail`, `rightRail`, `bothRails`, `corners`, `topCorners`, `bottomCorners`, `perimeter`, `ambientWash`) с настройками `zoneMode` (`fixed` | `alternate` | `random`), `variationMode` (`fixed` | `cycle` | `random` | `escalate`), `variants` и детерминированным `hueJitterDeg` (`0..45`).
 - **Маршрутизация реакций по сессиям и кросс-сессионные сигналы:**
-  - Выбор источника основных реакций `reactionScope` (`active`, `lockedSession`, `all`) с опциональным `lockedSessionId`.
+  - Выбор источника основных реакций `reactionScope` (`active`, `lockedSession`, `all`) с опциональным `lockedSessionId` и `includeChildSessions: true`.
   - Ненавязчивые фоновые сигналы (`otherSessionDone` -> `edgeBeacon`, `otherSessionError` -> `cornerFlare`, `otherSessionSignal` -> `horizonShimmer`) дают лишь периферийный импульс и никогда не перехватывают активную тему или основной `baseStatus`.
   - Действия в 1 клик: **Pin to Session**, **Pin to Chat**, **Pin Dark+Light Pair**, **Lock Reactions** и живые индикаторы статусов на недавних сессиях.
 - **Свободное позиционирование и адаптивные виджеты:**
@@ -116,10 +119,10 @@ flowchart LR
 
 | Параметр | Значение |
 | :--- | :--- |
-| Предзапечённые шейдерные WebP | `30` анимированных циклов (`15` пресетов &times; `home` / `chat`) |
-| Разрешение и частота кадров | Все `30` в `1920x1200 @ 20 fps`, `40` кадров (`2.0с` прямой бесшовный цикл) |
-| Статические миниатюры | `30` файлов (`320x200` WebP, `81.8 КиБ`) |
-| Общий размер `assets/bundled/` | `36.07 МиБ` (максимальный файл `3.74 МиБ <= 3.8 МиБ` цель / `4.0 МиБ` жёсткий лимит) |
+| Предзапечённые шейдерные WebP | `22` анимированных цикла (`11` шейдерных пресетов &times; `home` / `chat`, `1920x1200 @ 20 fps`, `40` кадров) |
+| Сюжетные фотореалистичные/живописные WebP | `12` статических матовых ассетов (`6` сюжетных пресетов &times; `home` / `chat`, `1920x1200`, коридоры чтения) |
+| Статические миниатюры | `34` файла (`320x200` WebP, `115.3 КиБ`) |
+| Общий размер `assets/bundled/` | `29.58 МиБ` (`30,899,802 Б` WebP + `118,030 Б` миниатюры; макс. файл `3.74 МиБ <= 3.8 МиБ` цель / `4.0 МиБ` жёсткий лимит) |
 
 ---
 
@@ -132,7 +135,7 @@ flowchart LR
    - Windows: `%USERPROFILE%\.gemini\config\plugins\agy-theme-studio\`
    - macOS / Linux: `~/.gemini/config/plugins/agy-theme-studio/`
 3. Перезагрузите плагины (или перезапустите приложение / обновите MCP-серверы).
-4. В настройках **Appearance** выберите **AGY Theme Studio** и один раз нажмите **Apply** для активации живой пары Dark/Light.
+4. Один раз выберите **Settings > Appearance > Preset -> AGY Theme Studio** (или нажмите **Apply** на карточке плагина), чтобы начали отображаться живые обновления (`hostPresetHint`).
 5. Откройте студию из боковой панели или через MCP-инструмент `open_studio`.
 
 ### Вариант 2: Сборка и установка из исходников
@@ -159,6 +162,15 @@ node scripts/bake-shaders.mjs
 
 ---
 
+## 6 нативных хуков, низкозадержечный вотчер и определение сессий
+
+AGY Theme Studio подключает все 6 нативных хуков жизненного цикла Antigravity в `hooks.json` (`timeout: 5`, fail-open `{}` в stdout):
+
+- **Хуки:** `SessionStart`, `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse`, `Stop`.
+- **Классификация инструментов (10 категорий):** `command`, `edit`, `browser`, `subagent`, `search`, `mcp`, `git`, `test`, `swarmActivity` и `planReady`. `PostToolUse` сразу отправляет `testPassed`, `testFailed`, `toolError` и `subagentFinished` без задержки поллинга.
+- **Низкие задержки и надёжность на Windows:** `minSwapGapMs: 250`, `cooldownMs: 1500`, `passiveTranscriptTriggers: true`, `includeChildSessions: true`, дебаунсы вотчера (`40ms` аннотации / `8ms` runtime), проверка `statSync` каждые `350ms` для `runtime.json` (защита от пропуска атомарного `rename` в Windows `fs.watch`) и прямое отслеживание активного `transcript.jsonl` (`60ms` дебаунс) с резервным поллингом `1500ms`.
+- **Точное определение сессий:** парсинг `seconds` + `nanos` из `last_user_view_time` с точностью до миллисекунд; read-only чтение SQLite (`conversation_summaries` и `conversation_parents`, мягкий фолбэк при отсутствии); исключение субагентов из выбора верхней сессии и разрешение цепочки `sessionRootId`; разрешение совпадений времени (в пределах `2000ms`) по `lastEventAt`, `last_user_input_time` и `CASCADE_RUN_STATUS_RUNNING` вместо алфавитного порядка ID.
+
 ## Маршрутизация реакций и кросс-сессионные сигналы
 
 Управляйте тем, какая сессия задаёт основные статусы, и получайте мягкие периферийные сигналы от фоновых диалогов:
@@ -167,9 +179,15 @@ node scripts/bake-shaders.mjs
   - `active` *(по умолчанию)* — отслеживает строго открытый на экране диалог.
   - `lockedSession` — закрепляет основные статусы и импульсы за `lockedSessionId` даже при просмотре других чатов.
   - `all` — следует за самой свежей активной сессией.
+- **Дочерние сессии (`includeChildSessions: true`):** события субагентов и swarm внутри активного `sessionRootId` (или `lockedSessionId`) относятся к этой сессии, а не превращаются в посторонние сигналы `otherSession*`.
 - **Кросс-сессионные сигналы (`crossSessionSignals`):**
   - Переключатели `enabled`, `onDone` (`otherSessionDone` / `edgeBeacon`), `onError` (`otherSessionError` / `cornerFlare`), `onSubagentFinished` (`otherSessionSignal` / `horizonShimmer`) и `onLongRun`.
   - Закрепление темы **всегда** следует за активным чатом на экране — фоновая активность не меняет ваши обои и не перезаписывает `baseStatus`.
+- **30 триггеров, 24 анимации, 11 зон и вариативность:**
+  - Новые триггеры: `toolCall:search`, `toolCall:mcp`, `toolCall:git`, `toolCall:test`, `testPassed`, `testFailed`, `planReady`, `swarmActivity`, `checkpointCompacted`.
+  - Новые чисто векторные анимации: `cometTrace`, `rippleRings`, `silkVeil`, `latticePulse`, `prismSpark`.
+  - Зоны размещения (`placement`): `auto`, `composerBottom`, `topEdge`, `leftRail`, `rightRail`, `bothRails`, `corners`, `topCorners`, `bottomCorners`, `perimeter`, `ambientWash`.
+  - Вариативность: `zoneMode` (`fixed` | `alternate` | `random`), `variationMode` (`fixed` | `cycle` | `random` | `escalate`), `variants` (`AnimationKind[]`) и `hueJitterDeg` (`0..45`).
 - **Действия в 1 клик:** кнопки **Pin to Session**, **Pin to Chat**, **Pin Pair** (пара dark + light) и **Lock Reactions** доступны прямо во вкладках `Presets` и `Pins`.
 
 ---
@@ -181,14 +199,14 @@ node scripts/bake-shaders.mjs
 | Инструмент | Описание |
 | :--- | :--- |
 | `open_studio` | Открыть 6-вкладочную студию (`aux_pane` или `global`) с фокусом на `presets`, `palette`, `wallpapers`, `reactions`, `pins` или `widgets`. |
-| `list_themes` | Получить список всех 21 пресетов, активные слоты, контекст проекта/сессии/чата, пины и статус вотчера. |
+| `list_themes` | Получить список всех 17 пресетов, активные слоты, контекст проекта/сессии/чата, пины и статус вотчера. |
 | `get_theme` | Получить полный рецепт темы, отчёт контраста WCAG AA и проверку читаемости чата. |
 | `save_theme` | Создать или обновить тему полным рецептом или патчем от `baseThemeId` (`autoFixContrast`, `allowCenterChatLayers`). |
 | `delete_theme` | Удалить пользовательскую тему или сбросить изменённый встроенный пресет. |
 | `apply_theme` | Загрузить пресет в `live-dark` или `live-light` (опция `publishStatic: true` публикует до 30 пресетов в Appearance). |
 | `pin_theme` | Закрепить пресет или пару `{ dark?, light? }` на уровне `global`, `project`, `session` или `chat`. |
 | `unpin_theme` | Снять закрепление (полностью или для одного режима) на выбранном уровне. |
-| `trigger_effect` | Запустить любую из 19 чисто векторных 60 FPS оптических анимаций. |
+| `trigger_effect` | Запустить любую из 24 чисто векторных 60 FPS оптических анимаций (поддерживает опцию `placement`). |
 | `export_theme` | Экспортировать переносимый JSON-бандл темы (inline <= `700 КиБ` бандл / `<= 512 КиБ` на ассет; иначе путь к файлу для растров до `4 МиБ`). |
 | `import_theme` | Импортировать и строго проверить JSON-бандл темы. |
 | `import_local_plugins` | Импортировать установленные локальные плагины тем как редактируемые рецепты. |
@@ -246,7 +264,8 @@ node scripts/bake-shaders.mjs
 ## Прозрачное поведение платформы
 
 - **Обновляется сразу (без Apply):** обои (SVG и предзапечённые/пользовательские анимированные WebP), переключение атмосферы между проектами/сессиями/чатами, чисто векторные 60 FPS пульсы, кросс-сессионные сигналы и живые виджеты.
-- **Требует нажатия Apply один раз:** изменения базовой палитры (`seeds`) и подсветки синтаксиса (`syntax`) пишутся в `themes/live-dark.json` / `themes/live-light.json` сразу и применяются после нажатия **Apply** на **AGY Theme Studio** в настройках Appearance (`seedsChanged: true`).
+- **Первичная активация в хосте (`hostPresetHint`):** один раз выберите **Settings > Appearance > Preset -> AGY Theme Studio** (или **Apply** на карточке плагина), чтобы начали отображаться живые обновления. `apply_theme` всегда возвращает `hostPresetHint`, даже если `seedsChanged === false`.
+- **Требует нажатия Apply после правки палитры:** изменения базовой палитры (`seeds`) и подсветки синтаксиса (`syntax`) пишутся в `themes/live-dark.json` / `themes/live-light.json` сразу и применяются после нажатия **Apply** на **AGY Theme Studio** в настройках Appearance (`seedsChanged: true`).
 - **Задержка вотчера (~1–2 с):** платформа объединяет частые записи файлов с шагом ~1–2 с. Поэтому плагин делает ровно одну атомарную A/B-подмену слота на переход, а вся плавная 60 FPS анимация работает нативно внутри WebP-циклов и SVG.
 - **Требования к Node.js:** рекомендуется Node `>= 22.5` для встроенного read-only `node:sqlite` (на Node `>= 20.19` работает мягкий фолбэк по файлам метаданных). Локальные Chrome/Chromium и `ffmpeg` (`libwebp_anim`) нужны только при ручном перезапекании пользовательских шейдеров через `bake_shader_wallpaper` или `scripts/bake-shaders.mjs`.
 
