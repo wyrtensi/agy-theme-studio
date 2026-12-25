@@ -152,8 +152,12 @@ describe("ThemeMaterializer dual live-slot A/B engine", () => {
       now: () => clock,
     });
 
-    const midnight = getBuiltInPreset("kyoto-rain-shrine")!;
-    const aurora = getBuiltInPreset("lighthouse-storm-coast")!;
+    const midnight = structuredClone(getBuiltInPreset("deep-indigo")!);
+    midnight.surfaces.home.mode = "layered";
+    midnight.surfaces.chat.mode = "layered";
+    const aurora = structuredClone(getBuiltInPreset("aurora-silk")!);
+    aurora.surfaces.home.mode = "layered";
+    aurora.surfaces.chat.mode = "layered";
 
     // 1. Initial write -> slot a
     const r1 = mat.updateLiveSlot("dark", {
@@ -566,7 +570,9 @@ describe("ThemeMaterializer dual live-slot A/B engine", () => {
     assert.ok(colSvg1.includes("2h 5m"));
 
     // Also verify SVG-chat preset with disabled chatColumn still emits chatColumn for widgets
-    const svgRecipe = structuredClone(getBuiltInPreset("kyoto-rain-shrine")!);
+    const svgRecipe = structuredClone(getBuiltInPreset("deep-indigo")!);
+    svgRecipe.surfaces.home.mode = "layered";
+    svgRecipe.surfaces.chat.mode = "layered";
     svgRecipe.surfaces.chatColumn.enabled = false;
     const rSvg = mat.updateLiveSlot("dark", {
       recipe: svgRecipe,

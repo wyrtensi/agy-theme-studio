@@ -165,18 +165,22 @@ describe("AGY Theme Studio E2E over real MCP stdio, hook CLI, and packaging", ()
       assert.ok(listedThemes.length >= 10);
       assert.ok(listedThemes.some((t) => t.id === "midnight-ridge"));
 
-      // 4. save_theme: create custom scenic theme patched from kyoto-rain-shrine (layered SVG scenic preset)
+      // 4. save_theme: create custom layered SVG theme patched from deep-indigo
       const saveRes = getStructured(
         (await client.callTool({
           name: "save_theme",
           arguments: {
-            baseThemeId: "kyoto-rain-shrine",
+            baseThemeId: "deep-indigo",
             patch: {
               id: "e2e-scenic-ridge",
               name: "E2E Scenic Ridge",
               description: "Custom scenic mountain ridge created in E2E stdio test",
               seeds: {
                 primary: "#7aa2f7",
+              },
+              surfaces: {
+                home: { mode: "layered" },
+                chat: { mode: "layered" },
               },
             },
           },
