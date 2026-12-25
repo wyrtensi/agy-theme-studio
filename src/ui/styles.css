@@ -2714,6 +2714,49 @@ summary:focus-visible,
   border: 1px solid var(--border-subtle);
   font-size: 12px;
 }
+.rx-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+}
+.rx-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+}
+.rx-num .input {
+  width: 72px;
+  height: 24px;
+  padding: 0 6px;
+}
+.rx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rx-chip {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-0);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.rx-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
 
 /* ========================================================================== */
 /* Tab 6: Live Widgets                                                        */

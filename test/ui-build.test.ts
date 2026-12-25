@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   ANIMATION_KINDS,
+  EFFECT_PLACEMENTS,
   LAYER_TYPES,
   SHADER_KINDS,
   TRIGGER_KEYS,
@@ -136,6 +137,16 @@ test("UI single-file bundle exists, is < 1 MiB, CSP-safe, and includes all 6 wor
     "readingCorridor",
     "pins.sessions.title",
     "pins.routing.title",
+    "hostPresetHint",
+    "banner.hostPresetTitle",
+    "reactions.latency.title",
+    "reactions.group.swarm",
+    "composerBottom",
+    "bothRails",
+    "ambientWash",
+    "hueJitterDeg",
+    "variationMode",
+    "includeChildSessions",
   ]) {
     assert.ok(
       html.includes(token),
@@ -313,7 +324,25 @@ test("i18n covers all 16 layers, 15 shader kinds, 19 animations, 21 triggers, an
     "reactions.cross.toggle",
     "pins.sessions.title",
     "pins.routing.title",
+    "banner.hostPresetTitle",
+    "banner.hostPresetBody",
+    "reactions.group.swarm",
+    "reactions.latency.title",
+    "reactions.latency.swapGap",
+    "reactions.latency.cooldown",
+    "reactions.latency.childSessions",
+    "reactions.placement",
+    "reactions.zoneMode",
+    "reactions.variationMode",
+    "reactions.hueJitter",
+    "reactions.variants",
+    "pins.sessions.children",
   ];
+  for (const zone of EFFECT_PLACEMENTS) {
+    const key = `reactions.zone.${zone}` as I18nKey;
+    assert.ok(DICTIONARIES.en[key]?.trim(), `Missing EN key "${key}"`);
+    assert.ok(DICTIONARIES.ru[key]?.trim(), `Missing RU key "${key}"`);
+  }
   assert.equal(WIDGET_STYLES.length, 14);
   for (const style of WIDGET_STYLES) {
     const key = `widgets.style.${style}` as I18nKey;

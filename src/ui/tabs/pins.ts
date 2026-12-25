@@ -81,7 +81,8 @@ export function renderPinsTab(
 
   const statusLabel = ctx.tr(`pins.status.${state.liveState.baseStatus}` as I18nKey);
   const statusDot = el("span", { className: "status-chip__dot" });
-  statusDot.style.backgroundColor = statusDotColor(state.liveState.baseStatus);
+  const activeIsRunning = activeCtx?.isRunning === true || state.liveState.baseStatus === "working";
+  statusDot.style.backgroundColor = statusDotColor(activeIsRunning ? "working" : state.liveState.baseStatus);
 
   const darkLiveName =
     state.themes.find((th) => th.id === state.liveState.darkPresetId)?.name ??
@@ -183,6 +184,10 @@ export function renderPinsTab(
           makeBreadcrumb("folder", ctx.tr("pins.project"), projectLabel, activeCtx?.workspacePath ?? projectLabel),
           makeBreadcrumb("layers", ctx.tr("pins.session"), sessionLabel, activeCtx?.sessionRootId ?? sessionLabel),
           makeBreadcrumb("chat", ctx.tr("pins.chat"), chatLabel, activeCtx?.conversationId ?? chatLabel),
+          activeCtx?.modelName ? el("span", { className: "w-chip", text: activeCtx.modelName }) : null,
+          activeCtx?.childCount && activeCtx.childCount > 0
+            ? el("span", { className: "w-chip tabular", text: ctx.tr("pins.sessions.children", { n: activeCtx.childCount }) })
+            : null,
         ),
         el(
           "span",
@@ -377,11 +382,15 @@ export function renderPinsTab(
       const stInfo =
         state.conversationStatuses[conv.conversationId] ??
         (conv.sessionRootId ? state.conversationStatuses[conv.sessionRootId] : undefined);
+      const liveStatus = conv.isRunning
+        ? "working"
+        : stInfo?.baseStatus ??
+          (conv.status?.includes("ERROR") ? "error" : conv.status?.includes("RUNNING") ? "working" : "idle");
       const stDot = el("span", {
         className: "status-chip__dot",
-        attrs: { title: stInfo ? ctx.tr(`pins.status.${stInfo.baseStatus}` as I18nKey) : ctx.tr("pins.status.idle") },
+        attrs: { title: conv.status || ctx.tr(`pins.status.${liveStatus}` as I18nKey) },
       });
-      stDot.style.backgroundColor = statusDotColor(stInfo?.baseStatus ?? "idle");
+      stDot.style.backgroundColor = statusDotColor(liveStatus);
 
       const pinOneBtn = el("button", {
         className: "btn btn--xs",
@@ -432,6 +441,10 @@ export function renderPinsTab(
             stDot,
             el("span", { className: "session-row__title", text: label, attrs: { title: targetId } }),
             folder ? el("span", { className: "w-chip", text: folder }) : null,
+            conv.modelName ? el("span", { className: "w-chip", text: conv.modelName }) : null,
+            conv.childCount && conv.childCount > 0
+              ? el("span", { className: "w-chip tabular", text: ctx.tr("pins.sessions.children", { n: conv.childCount }) })
+              : null,
           ),
           el("div", { className: "session-row__actions" }, pinOneBtn, pinPairBtn, lockBtn),
         ),
