@@ -43,6 +43,7 @@ import {
   alphaHexSchema,
   animationKindSchema,
   baseStatusSchema,
+  chatStageModeSchema,
   crossSessionSignalsConfigSchema,
   effectPlacementSchema,
   effectPulseSchema,
@@ -1716,6 +1717,9 @@ export function registerThemeStudioTools(
         reactionScope: reactionScopeSchema.optional(),
         lockedSessionId: safeIdSchema.nullable().optional(),
         crossSessionSignals: crossSessionSignalsConfigSchema.partial().optional(),
+        chatStageMode: chatStageModeSchema.optional(),
+        chatScrimOpacity: z.number().min(0.15).max(0.85).optional(),
+        chatEffectBoost: z.number().min(1).max(2.2).optional(),
       },
       visibility: ["app"],
     },
@@ -1762,11 +1766,26 @@ export function registerThemeStudioTools(
       if (args.crossSessionSignals !== undefined) {
         patch.crossSessionSignals = args.crossSessionSignals;
       }
+      if (args.chatStageMode !== undefined) {
+        patch.chatStageMode = args.chatStageMode;
+      }
+      if (args.chatScrimOpacity !== undefined) {
+        patch.chatScrimOpacity = args.chatScrimOpacity;
+      }
+      if (args.chatEffectBoost !== undefined) {
+        patch.chatEffectBoost = args.chatEffectBoost;
+      }
 
       const settings = deps.store.updateSettings(patch);
       deps.watcher.syncSettings();
 
+      const chatStageChanged =
+        patch.chatStageMode !== undefined ||
+        patch.chatScrimOpacity !== undefined ||
+        patch.chatEffectBoost !== undefined;
+
       if (
+        chatStageChanged ||
         patch.paused === false ||
         patch.activeHostMode !== undefined ||
         patch.reactionScope !== undefined ||
@@ -1776,7 +1795,7 @@ export function registerThemeStudioTools(
       ) {
         await deps.watcher.reconcileNow({
           activeHostMode: settings.activeHostMode,
-          forceSwap: false,
+          forceSwap: chatStageChanged,
         });
       }
 

@@ -3,6 +3,7 @@ import { renderLayer, type RenderedSvgParts } from "./layers.ts";
 import { validateSvgXml } from "./sanitizer.ts";
 import type {
   BaseStatus,
+  ChatStageOptions,
   EffectPulse,
   SurfaceKey,
   ThemeRecipe,
@@ -11,6 +12,40 @@ import type {
 export interface CompileRuntimeState {
   baseStatus: BaseStatus;
   pulse: EffectPulse | null;
+  chatStage?: ChatStageOptions;
+}
+
+function renderChatTextScrim(
+  recipe: ThemeRecipe,
+  scrimOpacity: number,
+): RenderedSvgParts {
+  const op = Math.min(0.85, Math.max(0.15, Number.isFinite(scrimOpacity) ? scrimOpacity : 0.56));
+  const bg = recipe.seeds.background;
+  const n = (v: number) => Number(v.toFixed(3));
+  const defs =
+    `<linearGradient id="ts-chat-scrim-h" x1="0%" y1="0%" x2="100%" y2="0%">` +
+      `<stop offset="0%" stop-color="${bg}" stop-opacity="0"/>` +
+      `<stop offset="6%" stop-color="${bg}" stop-opacity="${n(op * 0.24)}"/>` +
+      `<stop offset="16%" stop-color="${bg}" stop-opacity="${n(op * 0.78)}"/>` +
+      `<stop offset="30%" stop-color="${bg}" stop-opacity="${n(op)}"/>` +
+      `<stop offset="70%" stop-color="${bg}" stop-opacity="${n(op)}"/>` +
+      `<stop offset="84%" stop-color="${bg}" stop-opacity="${n(op * 0.78)}"/>` +
+      `<stop offset="94%" stop-color="${bg}" stop-opacity="${n(op * 0.24)}"/>` +
+      `<stop offset="100%" stop-color="${bg}" stop-opacity="0"/>` +
+    `</linearGradient>\n` +
+    `<linearGradient id="ts-chat-scrim-v" x1="0%" y1="0%" x2="0%" y2="100%">` +
+      `<stop offset="0%" stop-color="${bg}" stop-opacity="${n(op * 0.42)}"/>` +
+      `<stop offset="10%" stop-color="${bg}" stop-opacity="0"/>` +
+      `<stop offset="78%" stop-color="${bg}" stop-opacity="0"/>` +
+      `<stop offset="92%" stop-color="${bg}" stop-opacity="${n(op * 0.48)}"/>` +
+      `<stop offset="100%" stop-color="${bg}" stop-opacity="${n(op * 0.65)}"/>` +
+    `</linearGradient>`;
+  const body =
+    `<g class="ts-chat-text-scrim" data-chat-stage="vividScrim">` +
+      `<rect width="100%" height="100%" fill="url(#ts-chat-scrim-h)"/>` +
+      `<rect width="100%" height="100%" fill="url(#ts-chat-scrim-v)"/>` +
+    `</g>`;
+  return { defs, css: "", body };
 }
 
 export interface CompiledSvgResult {
@@ -162,12 +197,19 @@ export function compileSurfaceSvg(
     }
   }
 
+  if (surface === "chatColumn" && runtime?.chatStage?.mode === "vividScrim") {
+    const scrim = renderChatTextScrim(recipe, runtime.chatStage.scrimOpacity);
+    if (scrim.defs) defs.push(scrim.defs);
+    if (scrim.body) body.push(scrim.body);
+  }
+
   if (runtime) {
     const effect = renderStatusEffect({
       baseStatus: runtime.baseStatus,
       pulse: runtime.pulse,
       recipe,
       surface,
+      chatStage: runtime.chatStage,
     });
     if (effect.defs) defs.push(effect.defs);
     if (effect.css) css.push(effect.css);
@@ -205,15 +247,27 @@ export function compileEffectOverlaySvg(
   runtime: CompileRuntimeState,
   widgetOverlay?: RenderedSvgParts | null,
 ): string {
+  const defs: string[] = [];
+  const css: string[] = [];
+  const body: string[] = [];
+
+  if (runtime.chatStage?.mode === "vividScrim") {
+    const scrim = renderChatTextScrim(recipe, runtime.chatStage.scrimOpacity);
+    if (scrim.defs) defs.push(scrim.defs);
+    if (scrim.body) body.push(scrim.body);
+  }
+
   const effect = renderStatusEffect({
     baseStatus: runtime.baseStatus,
     pulse: runtime.pulse,
     recipe,
     surface: "chatColumn",
+    chatStage: runtime.chatStage,
   });
 
-  const defs = effect.defs ? [effect.defs] : [];
-  const css = effect.css ? [effect.css] : [];
+  if (effect.defs) defs.push(effect.defs);
+  if (effect.css) css.push(effect.css);
+  if (effect.body) body.push(effect.body);
   const overlayBody: string[] = [];
 
   if (widgetOverlay && widgetOverlay.body.trim().length > 0) {
@@ -225,7 +279,7 @@ export function compileEffectOverlaySvg(
   const svg = assembleRootSvg({
     defs,
     css,
-    body: effect.body ? [effect.body] : [],
+    body,
     overlayBody,
   });
 

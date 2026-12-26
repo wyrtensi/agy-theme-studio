@@ -432,6 +432,39 @@ export function renderReactionsTab(
     });
     return el("label", { className: "rx-num" }, el("span", { text: ctx.tr(labelKey) }), inp);
   };
+  const chatMode = st.chatStageMode ?? "matte";
+  const scrimPct = Math.round((st.chatScrimOpacity ?? 0.56) * 100);
+  const boostPct = Math.round((st.chatEffectBoost ?? 1.45) * 100);
+  const modeBtn = (m: "matte" | "vividScrim", key: I18nKey) => {
+    const b = el("button", {
+      className: `btn btn--sm ${chatMode === m ? "btn--primary" : "btn--ghost"}`,
+      text: ctx.tr(key),
+      attrs: { type: "button", "aria-pressed": String(chatMode === m) },
+    });
+    b.addEventListener("click", () => {
+      if (chatMode !== m) void ctx.updateSettings({ chatStageMode: m });
+    });
+    return b;
+  };
+  const chatStageBar = el(
+    "div",
+    { className: "rx-bar" },
+    el("span", { className: "field__label", text: ctx.tr("reactions.chatStage.title") }),
+    modeBtn("matte", "reactions.chatStage.matte"),
+    modeBtn("vividScrim", "reactions.chatStage.vividScrim"),
+  );
+  if (chatMode === "vividScrim") {
+    chatStageBar.append(
+      numSetting("reactions.chatStage.scrim", scrimPct, 15, 85, 5, (n) => {
+        void ctx.updateSettings({ chatScrimOpacity: Number((n / 100).toFixed(2)) });
+      }),
+      numSetting("reactions.chatStage.boost", boostPct, 100, 220, 10, (n) => {
+        void ctx.updateSettings({ chatEffectBoost: Number((n / 100).toFixed(2)) });
+      }),
+    );
+  }
+  root.appendChild(chatStageBar);
+
   root.appendChild(
     el(
       "div",
@@ -482,6 +515,11 @@ export function renderReactionsTab(
     const compiled = compileSvgLocal(current, "chat", {
       baseStatus: "idle",
       pulse: previewPulse,
+      chatStage: {
+        mode: ctx.state.settings.chatStageMode ?? "matte",
+        scrimOpacity: ctx.state.settings.chatScrimOpacity ?? 0.56,
+        effectBoost: ctx.state.settings.chatEffectBoost ?? 1.45,
+      },
     });
     previewImg.src = svgToDataUrl(compiled.svg);
     stagePill.textContent = lastFiredLabel ?? ctx.tr("reactions.idleStage");

@@ -74,6 +74,9 @@ export const DEFAULT_SETTINGS: SettingsStore = Object.freeze({
     onSubagentFinished: true,
     onLongRun: false,
   }),
+  chatStageMode: "matte",
+  chatScrimOpacity: 0.56,
+  chatEffectBoost: 1.45,
 });
 
 export const DEFAULT_PINS: PinsStore = Object.freeze({

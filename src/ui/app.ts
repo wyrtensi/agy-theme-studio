@@ -3,7 +3,7 @@ import {
   applyDocumentTheme,
   applyHostStyleVariables,
 } from "@modelcontextprotocol/ext-apps/app-with-deps";
-import { compileSurfaceSvg } from "../engine/compiler.ts";
+import { compileSurfaceSvg, type CompileRuntimeState } from "../engine/compiler.ts";
 import { BUILT_IN_PRESETS, getBuiltInPreset } from "../engine/presets.ts";
 import { renderShaderToDataUrl } from "../engine/shader-renderer.ts";
 import {
@@ -487,7 +487,7 @@ export function svgToDataUrl(svg: string): string {
 export function compileSvgLocal(
   recipe: ThemeRecipe,
   surface: SurfaceKey,
-  runtime?: { baseStatus: BaseStatus; pulse: EffectPulse | null },
+  runtime?: CompileRuntimeState,
 ): { svg: string; byteLength: number; error?: string } {
   try {
     const res = compileSurfaceSvg(recipe, surface, runtime);
@@ -654,6 +654,9 @@ function defaultSettings(): SettingsStore {
       onSubagentFinished: true,
       onLongRun: false,
     },
+    chatStageMode: "matte",
+    chatScrimOpacity: 0.56,
+    chatEffectBoost: 1.45,
   };
 }
 

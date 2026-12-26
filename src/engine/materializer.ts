@@ -408,6 +408,13 @@ export class ThemeMaterializer {
       providerWidgets?.fingerprint ??
       computeWidgetsFingerprint(widgetsStore, widgetSnapshots);
 
+    const currentSettings = this.store.loadSettings();
+    const chatStage = {
+      mode: currentSettings.chatStageMode ?? "matte",
+      scrimOpacity: currentSettings.chatScrimOpacity ?? 0.56,
+      effectBoost: currentSettings.chatEffectBoost ?? 1.45,
+    };
+
     const pulseNonce = pulse?.nonce ?? null;
     const nextDedupKey = [
       recipe.id,
@@ -416,6 +423,9 @@ export class ThemeMaterializer {
       baseStatus,
       pulseNonce ?? "none",
       widgetsFingerprint,
+      chatStage.mode,
+      String(chatStage.scrimOpacity),
+      String(chatStage.effectBoost),
     ].join("|");
 
     const nextSeeds = buildSeedsForJson(recipe);
@@ -438,7 +448,7 @@ export class ThemeMaterializer {
     }
 
     const minSwapGapMs =
-      this.minSwapGapOverride ?? this.store.loadSettings().minSwapGapMs;
+      this.minSwapGapOverride ?? currentSettings.minSwapGapMs;
 
     if (
       !forceSwap &&
@@ -551,22 +561,32 @@ export class ThemeMaterializer {
       }
 
       // 2. Chat surface (always kept clean of widgets; animated WebP stays untouched)
+      // In `vividScrim` chat stage mode, promote the richer `home` wallpaper onto `chat`
+      // while `chatColumn` renders a feathered reading-safe scrim behind prose.
       const chatSurface = recipe.surfaces.chat;
+      const isVividChat = chatStage.mode === "vividScrim";
       let chatUsesRasterOrAsset = false;
       if (chatSurface.enabled) {
+        const resolvedVividHome =
+          isVividChat && homeSurface.enabled
+            ? this.resolveSurfaceRasterOrCustomAsset(homeSurface)
+            : null;
         const resolvedChatAsset =
-          this.resolveSurfaceRasterOrCustomAsset(chatSurface);
+          resolvedVividHome ?? this.resolveSurfaceRasterOrCustomAsset(chatSurface);
         if (resolvedChatAsset) {
           chatUsesRasterOrAsset = true;
           wallpapers.chat = {
             src: resolvedChatAsset.relativeSrc,
-            rendering: chatSurface.rendering,
-            opacity: chatSurface.opacity,
+            rendering: resolvedVividHome ? homeSurface.rendering : chatSurface.rendering,
+            opacity: isVividChat
+              ? Math.max(chatSurface.opacity, 0.94)
+              : chatSurface.opacity,
           };
         } else if (chatSurface.mode !== "customAsset") {
           const compiled = compileSurfaceSvg(recipe, "chat", {
             baseStatus,
             pulse,
+            chatStage,
           });
           const relPath = `assets/live-${mode}-chat-${nextSlot}.svg`;
           const fullPath = resolveSafeSubpath(this.pluginRoot, relPath);
@@ -577,14 +597,17 @@ export class ThemeMaterializer {
           wallpapers.chat = {
             src: relPath,
             rendering: chatSurface.rendering,
-            opacity: chatSurface.opacity,
+            opacity: isVividChat
+              ? Math.max(chatSurface.opacity, 0.94)
+              : chatSurface.opacity,
           };
         }
       }
 
       // 3. ChatColumn surface (hosts live status/pulse SVGs whenever `chat`
-      // resolves to a raster/WebP asset, and hosts adaptive live widgets whenever
-      // enabled widgets target `chatColumn` or `both` — even if preset chatColumn was disabled!)
+      // resolves to a raster/WebP asset, hosts the feathered reading scrim in `vividScrim`
+      // mode, and hosts adaptive live widgets whenever enabled widgets target `chatColumn`
+      // or `both` — even if preset chatColumn was disabled!)
       const colSurface = recipe.surfaces.chatColumn;
       if (chatUsesRasterOrAsset) {
         const colSvg =
@@ -592,12 +615,12 @@ export class ThemeMaterializer {
             ? compileSurfaceSvg(
                 recipe,
                 "chatColumn",
-                { baseStatus, pulse },
+                { baseStatus, pulse, chatStage },
                 chatColumnWidgetOverlay,
               ).svg
             : compileEffectOverlaySvg(
                 recipe,
-                { baseStatus, pulse },
+                { baseStatus, pulse, chatStage },
                 chatColumnWidgetOverlay,
               );
         const relPath = `assets/live-${mode}-chatColumn-${nextSlot}.svg`;
@@ -609,15 +632,16 @@ export class ThemeMaterializer {
         wallpapers.chatColumn = {
           src: relPath,
           rendering: colSurface.enabled ? colSurface.rendering : "auto",
-          opacity: hasChatColumnWidgets
-            ? 1
-            : colSurface.enabled
-              ? colSurface.opacity
-              : 1,
+          opacity:
+            hasChatColumnWidgets || isVividChat
+              ? 1
+              : colSurface.enabled
+                ? colSurface.opacity
+                : 1,
         };
-      } else if (colSurface.enabled || hasChatColumnWidgets) {
+      } else if (colSurface.enabled || hasChatColumnWidgets || isVividChat) {
         const resolvedColAsset =
-          colSurface.enabled && !hasChatColumnWidgets
+          colSurface.enabled && !hasChatColumnWidgets && !isVividChat
             ? this.resolveSurfaceRasterOrCustomAsset(colSurface)
             : null;
         if (resolvedColAsset) {
@@ -626,13 +650,22 @@ export class ThemeMaterializer {
             rendering: colSurface.rendering,
             opacity: colSurface.opacity,
           };
-        } else if (colSurface.mode !== "customAsset" || hasChatColumnWidgets) {
-          const compiled = compileSurfaceSvg(
-            recipe,
-            "chatColumn",
-            undefined,
-            chatColumnWidgetOverlay,
-          );
+        } else if (colSurface.mode !== "customAsset" || hasChatColumnWidgets || isVividChat) {
+          const compiled =
+            colSurface.enabled && colSurface.mode === "layered"
+              ? compileSurfaceSvg(
+                  recipe,
+                  "chatColumn",
+                  isVividChat ? { baseStatus: "idle", pulse: null, chatStage } : undefined,
+                  chatColumnWidgetOverlay,
+                )
+              : {
+                  svg: compileEffectOverlaySvg(
+                    recipe,
+                    { baseStatus: "idle", pulse: null, chatStage },
+                    chatColumnWidgetOverlay,
+                  ),
+                };
           const relPath = `assets/live-${mode}-chatColumn-${nextSlot}.svg`;
           const fullPath = resolveSafeSubpath(this.pluginRoot, relPath);
           if (!fullPath) {
@@ -642,7 +675,10 @@ export class ThemeMaterializer {
           wallpapers.chatColumn = {
             src: relPath,
             rendering: colSurface.enabled ? colSurface.rendering : "auto",
-            opacity: hasChatColumnWidgets ? 1 : colSurface.opacity,
+            opacity:
+              hasChatColumnWidgets || isVividChat
+                ? 1
+                : colSurface.opacity,
           };
         }
       }

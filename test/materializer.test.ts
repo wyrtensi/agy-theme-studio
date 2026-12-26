@@ -612,4 +612,76 @@ describe("ThemeMaterializer dual live-slot A/B engine", () => {
     assert.equal(exported.json.includes("private-source"), false);
     assert.equal(exported.json.includes("127.0.0.1:9000"), false);
   });
+
+  it("chatStageMode='vividScrim' promotes vivid home wallpaper to chat and layers a feathered text scrim beneath boosted animations", () => {
+    const dataDir = makeTempDir("ts-mat-vivid-data-");
+    const pluginRoot = makeTempDir("ts-mat-vivid-root-");
+    const bundledSrcDir = makeTempDir("ts-mat-vivid-bundled-");
+    const store = new PluginStore(dataDir);
+
+    const fakeWebp = Buffer.from([
+      0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+      0x56, 0x50, 0x38, 0x20, 0x00, 0x00, 0x00, 0x00,
+    ]);
+    writeFileSync(path.join(bundledSrcDir, "deep-indigo-home.webp"), fakeWebp);
+    writeFileSync(path.join(bundledSrcDir, "deep-indigo-chat.webp"), fakeWebp);
+
+    const mat = new ThemeMaterializer(store, pluginRoot, {
+      minSwapGapMs: 0,
+      bundledSourceDir: bundledSrcDir,
+    });
+    const deepIndigo = getBuiltInPreset("deep-indigo")!;
+    const pulse = makePulse("vivid-pulse-1", 10_000);
+
+    // 1. Default matte mode uses dimmed chat asset and emits no text scrim
+    const matteRes = mat.updateLiveSlot("dark", {
+      recipe: deepIndigo,
+      baseStatus: "working",
+      pulse,
+      forceSwap: true,
+      nowMs: 10_000,
+    });
+    assert.equal(matteRes.ok, true);
+    const matteJson = JSON.parse(
+      readFileSync(path.join(pluginRoot, "themes", "live-dark.json"), "utf8"),
+    ) as ThemePluginJson;
+    assert.equal(matteJson.wallpapers?.chat?.src, "assets/bundled/deep-indigo-chat.webp");
+    const matteCol = readFileSync(
+      path.join(pluginRoot, matteJson.wallpapers!.chatColumn!.src),
+      "utf8",
+    );
+    assert.equal(matteCol.includes("ts-chat-text-scrim"), false);
+
+    // 2. Switching to vividScrim promotes home asset to chat, raises opacity, and renders scrim BEFORE effects
+    store.updateSettings({
+      chatStageMode: "vividScrim",
+      chatScrimOpacity: 0.58,
+      chatEffectBoost: 1.5,
+    });
+    const vividRes = mat.updateLiveSlot("dark", {
+      recipe: deepIndigo,
+      baseStatus: "working",
+      pulse,
+      nowMs: 12_000,
+    });
+    assert.equal(vividRes.ok, true);
+    assert.equal(vividRes.updated, true);
+    assert.notEqual(vividRes.slot, matteRes.slot);
+
+    const vividJson = JSON.parse(
+      readFileSync(path.join(pluginRoot, "themes", "live-dark.json"), "utf8"),
+    ) as ThemePluginJson;
+    assert.equal(vividJson.wallpapers?.chat?.src, "assets/bundled/deep-indigo-home.webp");
+    assert.ok((vividJson.wallpapers?.chat?.opacity ?? 0) >= 0.94);
+
+    const vividCol = readFileSync(
+      path.join(pluginRoot, vividJson.wallpapers!.chatColumn!.src),
+      "utf8",
+    );
+    assert.equal(validateSvgXml(vividCol).ok, true);
+    const scrimIdx = vividCol.indexOf('data-chat-stage="vividScrim"');
+    const effectIdx = vividCol.indexOf('data-effect-animation="waterRippleUp"');
+    assert.ok(scrimIdx > 0, "vividScrim must render feathered text scrim on chatColumn");
+    assert.ok(effectIdx > scrimIdx, "reaction animations must layer ABOVE the text scrim");
+  });
 });

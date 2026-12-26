@@ -751,6 +751,15 @@ export interface PinsStore {
 export const REACTION_SCOPES = ["active", "lockedSession", "all"] as const;
 export type ReactionScope = (typeof REACTION_SCOPES)[number];
 
+export const CHAT_STAGE_MODES = ["matte", "vividScrim"] as const;
+export type ChatStageMode = (typeof CHAT_STAGE_MODES)[number];
+
+export interface ChatStageOptions {
+  mode: ChatStageMode;
+  scrimOpacity: number;
+  effectBoost: number;
+}
+
 export interface CrossSessionSignalsConfig {
   enabled: boolean;
   onDone: boolean;
@@ -776,6 +785,9 @@ export interface SettingsStore {
   reactionScope: ReactionScope;
   lockedSessionId: string | null;
   crossSessionSignals: CrossSessionSignalsConfig;
+  chatStageMode?: ChatStageMode;
+  chatScrimOpacity?: number;
+  chatEffectBoost?: number;
 }
 
 export interface RuntimeConversationState {

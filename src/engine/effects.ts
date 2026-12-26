@@ -3,6 +3,7 @@ import type { RenderedSvgParts } from "./layers.ts";
 import type {
   AnimationKind,
   BaseStatus,
+  ChatStageOptions,
   EffectPlacement,
   EffectPulse,
   SurfaceKey,
@@ -16,6 +17,7 @@ export interface StatusEffectOptions {
   pulse: EffectPulse | null;
   recipe: ThemeRecipe;
   surface: SurfaceKey;
+  chatStage?: ChatStageOptions;
 }
 
 const SAFE_HEX_RE =
@@ -1809,11 +1811,15 @@ function resolveBaseStatusTrigger(
 }
 
 export function renderStatusEffect(opts: StatusEffectOptions): RenderedSvgParts {
-  const { baseStatus, pulse, recipe, surface } = opts;
+  const { baseStatus, pulse, recipe, surface, chatStage } = opts;
   const defsList: string[] = [];
   const cssList: string[] = [];
   const bodyList: string[] = [];
-  const surfaceScale = surface === "home" ? 0.72 : 1;
+  const boost =
+    surface !== "home" && chatStage?.mode === "vividScrim"
+      ? clamp(chatStage.effectBoost, 1, 2.2)
+      : 1;
+  const surfaceScale = (surface === "home" ? 0.72 : 1) * boost;
 
   // 1. Base status layer
   const baseResolved = resolveBaseStatusTrigger(baseStatus, recipe);

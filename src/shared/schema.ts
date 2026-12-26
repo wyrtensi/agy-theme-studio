@@ -3,6 +3,7 @@ import { RESERVED_THEME_LABELS, isSafeId } from "./paths.ts";
 import {
   ANIMATION_KINDS,
   BASE_STATUSES,
+  CHAT_STAGE_MODES,
   DATA_SOURCE_KINDS,
   EFFECT_PLACEMENTS,
   EXTRACTION_MODES,
@@ -697,6 +698,8 @@ export const DEFAULT_CROSS_SESSION_SIGNALS = {
   onLongRun: false,
 } as const;
 
+export const chatStageModeSchema = z.enum(CHAT_STAGE_MODES);
+
 export const settingsStoreSchema = z.object({
   schemaVersion: z.literal(1),
   watcherEnabled: z.boolean(),
@@ -716,6 +719,9 @@ export const settingsStoreSchema = z.object({
   crossSessionSignals: crossSessionSignalsConfigSchema.default({
     ...DEFAULT_CROSS_SESSION_SIGNALS,
   }),
+  chatStageMode: chatStageModeSchema.default("matte"),
+  chatScrimOpacity: z.number().min(0.15).max(0.85).default(0.56),
+  chatEffectBoost: z.number().min(1).max(2.2).default(1.45),
 });
 
 export const effectPulseSchema = z.object({
