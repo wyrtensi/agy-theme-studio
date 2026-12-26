@@ -1512,14 +1512,48 @@ describe("LiveThemeWatcher", () => {
       now: () => clock,
     });
 
-    // 1. Silent boot seeding + reactionScope: "active"
+    // 1. Silent boot seeding + reactionScope: "active" + default isolated crossSessionSignals (enabled: false)
     const bootSnap = await watcher.reconcileNow({ forceSwap: true });
     assert.equal(bootSnap.activeContext?.conversationId, "chat-main");
     assert.equal(bootSnap.activeStatus, "working");
     assert.equal(bootSnap.activePulse, null);
     assert.equal(bootSnap.slots.dark.presetId, "deep-indigo");
 
-    // 2. Fresh error on chat-bg emits otherSessionError peripheral pulse without changing primary baseStatus or theme
+    // 1b. By default (isolated), a background session error emits NO pulse and NEVER steals theme/focus
+    clock += 500;
+    store.saveRuntime({
+      schemaVersion: 1,
+      updatedAt: clock,
+      lastActiveConversationId: "chat-bg",
+      conversations: {
+        "chat-main": {
+          conversationId: "chat-main",
+          workspacePaths: [],
+          baseStatus: "working",
+          statusChangedAt: clock - 2500,
+          lastEventAt: clock - 2500,
+          pulse: null,
+        },
+        "chat-bg": {
+          conversationId: "chat-bg",
+          workspacePaths: [],
+          baseStatus: "error",
+          statusChangedAt: clock,
+          lastEventAt: clock,
+          pulse: null,
+        },
+      },
+    });
+    const isolatedSnap = await watcher.reconcileNow();
+    assert.equal(isolatedSnap.activeContext?.conversationId, "chat-main");
+    assert.equal(isolatedSnap.activeStatus, "working");
+    assert.equal(isolatedSnap.slots.dark.presetId, "deep-indigo");
+    assert.equal(isolatedSnap.activePulse, null);
+
+    // 2. Opt-in effects-only mode: fresh error on chat-bg emits otherSessionError peripheral pulse without changing primary baseStatus or theme
+    store.updateSettings({
+      crossSessionSignals: { enabled: true, allowThemeSwitch: false },
+    });
     clock += 1000;
     store.saveRuntime({
       schemaVersion: 1,
@@ -1530,8 +1564,8 @@ describe("LiveThemeWatcher", () => {
           conversationId: "chat-main",
           workspacePaths: [],
           baseStatus: "working",
-          statusChangedAt: clock - 3000,
-          lastEventAt: clock - 3000,
+          statusChangedAt: clock - 3500,
+          lastEventAt: clock - 3500,
           pulse: null,
         },
         "chat-bg": {

@@ -648,11 +648,12 @@ function defaultSettings(): SettingsStore {
     reactionScope: "active",
     lockedSessionId: null,
     crossSessionSignals: {
-      enabled: true,
+      enabled: false,
       onDone: true,
       onError: true,
       onSubagentFinished: true,
       onLongRun: false,
+      allowThemeSwitch: false,
     },
     chatStageMode: "matte",
     chatBackdropOpacity: 0.96,

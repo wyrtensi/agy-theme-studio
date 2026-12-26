@@ -412,6 +412,15 @@ export function renderReactionsTab(
             void ctx.updateSettings({ crossSessionSignals: { ...cs, enabled: checked } });
           },
         }),
+        cs.enabled
+          ? createSwitch({
+              label: ctx.tr("reactions.cross.allowThemeSwitch"),
+              checked: cs.allowThemeSwitch === true,
+              onChange: (checked) => {
+                void ctx.updateSettings({ crossSessionSignals: { ...cs, allowThemeSwitch: checked } });
+              },
+            })
+          : null,
       ),
     ),
   );

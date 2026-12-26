@@ -800,11 +800,12 @@ describe("schema validation", () => {
       assert.equal(settingsRes.data.reactionScope, "active");
       assert.equal(settingsRes.data.lockedSessionId, null);
       assert.deepEqual(settingsRes.data.crossSessionSignals, {
-        enabled: true,
+        enabled: false,
         onDone: true,
         onError: true,
         onSubagentFinished: true,
         onLongRun: false,
+        allowThemeSwitch: false,
       });
     }
     assert.equal(DEFAULT_SETTINGS.minSwapGapMs, 250);

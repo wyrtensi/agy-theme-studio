@@ -331,6 +331,13 @@ export function renderPinsTab(
           void ctx.updateSettings({ crossSessionSignals: { ...cs, onLongRun: checked } });
         },
       }),
+      createSwitch({
+        label: ctx.tr("reactions.cross.allowThemeSwitch"),
+        checked: cs.allowThemeSwitch === true,
+        onChange: (checked) => {
+          void ctx.updateSettings({ crossSessionSignals: { ...cs, allowThemeSwitch: checked } });
+        },
+      }),
     ),
   );
 

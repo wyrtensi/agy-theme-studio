@@ -68,11 +68,12 @@ export const DEFAULT_SETTINGS: SettingsStore = Object.freeze({
   reactionScope: "active",
   lockedSessionId: null,
   crossSessionSignals: Object.freeze({
-    enabled: true,
+    enabled: false,
     onDone: true,
     onError: true,
     onSubagentFinished: true,
     onLongRun: false,
+    allowThemeSwitch: false,
   }),
   chatStageMode: "matte",
   chatBackdropOpacity: 0.96,

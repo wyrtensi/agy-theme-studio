@@ -769,6 +769,7 @@ export interface CrossSessionSignalsConfig {
   onError: boolean;
   onSubagentFinished: boolean;
   onLongRun: boolean;
+  allowThemeSwitch?: boolean;
 }
 
 export interface SettingsStore {

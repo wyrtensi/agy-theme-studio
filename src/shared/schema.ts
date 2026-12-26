@@ -683,19 +683,21 @@ export const pinsStoreSchema = z.object({
 export const reactionScopeSchema = z.enum(REACTION_SCOPES);
 
 export const crossSessionSignalsConfigSchema = z.object({
-  enabled: z.boolean().default(true),
+  enabled: z.boolean().default(false),
   onDone: z.boolean().default(true),
   onError: z.boolean().default(true),
   onSubagentFinished: z.boolean().default(true),
   onLongRun: z.boolean().default(false),
+  allowThemeSwitch: z.boolean().default(false),
 });
 
 export const DEFAULT_CROSS_SESSION_SIGNALS = {
-  enabled: true,
+  enabled: false,
   onDone: true,
   onError: true,
   onSubagentFinished: true,
   onLongRun: false,
+  allowThemeSwitch: false,
 } as const;
 
 export const chatStageModeSchema = z.enum(CHAT_STAGE_MODES);

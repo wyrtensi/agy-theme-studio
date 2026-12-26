@@ -659,10 +659,11 @@ export class ContextResolver {
       scannedById.set(entry.conversationId, entry);
     }
 
-    // Fresh non-subagent runtime override: when `runtime.lastActiveConversationId`
-    // is a confirmed non-subagent (annotated or top-level in SQLite) with
-    // `lastEventAt > topAnnotation.lastUserViewMs` and is actively running / just
-    // received user input, include it so unflushed annotation timestamps don't stall focus.
+    // Fresh non-subagent runtime override: ONLY when the user themselves just
+    // sent a prompt (`lastMessagePulseAt`) in `rtActiveId` newer than the
+    // newest flushed `annotations/*.pbtxt` `last_user_view_time`.
+    // Background agent tool calls or Stop events in other tabs must NEVER
+    // steal active chat focus from the conversation the user is viewing.
     const rtActiveId = runtime?.lastActiveConversationId;
     if (rtActiveId && isSafeId(rtActiveId)) {
       const rtConv = runtime.conversations?.[rtActiveId];
@@ -674,32 +675,17 @@ export class ContextResolver {
 
       if (rtConv && isConfirmedTopLevel) {
         const rtMeta = sqliteIndex?.summaries.get(rtActiveId);
-        const rtIsActive =
-          isRunningStatus(rtMeta?.status, rtConv) ||
-          (rtConv.lastMessagePulseAt !== undefined &&
-            (topViewMs === null || rtConv.lastMessagePulseAt > topViewMs));
-
-        const topRtConv = runtime.conversations?.[first.conversationId];
-        const topMeta = sqliteIndex?.summaries.get(first.conversationId);
-        const topIsRunning = isRunningStatus(topMeta?.status, topRtConv);
-
-        const rtFresherThanTop =
-          topViewMs === null || rtConv.lastEventAt > topViewMs;
         const rtUserMsgFresher =
           rtConv.lastMessagePulseAt !== undefined &&
           (topViewMs === null || rtConv.lastMessagePulseAt > topViewMs);
 
-        if (
-          rtFresherThanTop &&
-          rtIsActive &&
-          (!topIsRunning || rtUserMsgFresher || candidateMap.has(rtActiveId))
-        ) {
+        if (rtUserMsgFresher) {
           const ann = scannedById.get(rtActiveId);
           candidateMap.set(rtActiveId, {
             conversationId: rtActiveId,
             title: ann?.title ?? rtMeta?.title ?? null,
             lastUserViewMs: ann?.lastUserViewMs ?? null,
-            mtimeMs: ann?.mtimeMs ?? rtConv.lastEventAt,
+            mtimeMs: ann?.mtimeMs ?? rtConv.lastMessagePulseAt ?? rtConv.lastEventAt,
             source: ann ? "annotations" : "runtime",
           });
         }
@@ -717,6 +703,23 @@ export class ContextResolver {
       const lMeta = sqliteIndex?.summaries.get(left.conversationId);
       const rMeta = sqliteIndex?.summaries.get(right.conversationId);
 
+      // 1. Primary signal: explicit user focus (view time or user prompt input).
+      // Only treat timestamps within 1000ms as tied (e.g. multi-tab restart stamps).
+      const lUserFocus = Math.max(
+        left.lastUserViewMs ?? -1,
+        lRt?.lastMessagePulseAt ?? -1,
+        lMeta?.lastUserInputMs ?? -1,
+      );
+      const rUserFocus = Math.max(
+        right.lastUserViewMs ?? -1,
+        rRt?.lastMessagePulseAt ?? -1,
+        rMeta?.lastUserInputMs ?? -1,
+      );
+      if (Math.abs(lUserFocus - rUserFocus) > 1000) {
+        return rUserFocus - lUserFocus;
+      }
+
+      // 2. Tie-breakers when user-focus timestamps are equal / restart-tied:
       const lActivity = Math.max(
         lRt?.lastEventAt ?? 0,
         lMeta?.lastUserInputMs ?? 0,

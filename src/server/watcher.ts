@@ -76,7 +76,7 @@ export interface ReconcileNowOptions {
 
 const DEFAULT_ANNOTATIONS_DEBOUNCE_MS = 40;
 const DEFAULT_RUNTIME_DEBOUNCE_MS = 8;
-const ANNOTATIONS_CACHE_TTL_MS = 10_000;
+const ANNOTATIONS_CACHE_TTL_MS = 1_500;
 const MAX_TRACKED_PULSE_NONCES = 64;
 const MAX_TRACKED_UPGRADED_PULSES = 16;
 const MAX_TRACKED_CONVERSATIONS = 100;
@@ -552,6 +552,7 @@ export class LiveThemeWatcher {
   private passiveTranscriptTimer: ReturnType<typeof setInterval> | null = null;
   private runtimeStatTimer: ReturnType<typeof setInterval> | null = null;
   private lastRuntimeStatSig: string | null = null;
+  private lastAnnotationsDirSig: string | null = null;
 
   private manualPulse: EffectPulse | null = null;
   private reconcileInFlight: Promise<LiveRuntimeSnapshot> | null = null;
@@ -725,7 +726,9 @@ export class LiveThemeWatcher {
           if (
             typeof filename === "string" &&
             filename.length > 0 &&
-            !filename.endsWith(".pbtxt")
+            !filename.endsWith(".pbtxt") &&
+            !filename.includes(".pbtxt") &&
+            !filename.endsWith(".tmp")
           ) {
             return;
           }
@@ -798,6 +801,7 @@ export class LiveThemeWatcher {
 
     const currentSettings = this.store.loadSettings();
     this.lastRuntimeStatSig = this.readRuntimeStatSig();
+    this.lastAnnotationsDirSig = this.readAnnotationsDirSig();
     if (!this.runtimeStatTimer) {
       this.runtimeStatTimer = setInterval(() => {
         if (!this.running || this.stopped) return;
@@ -805,6 +809,12 @@ export class LiveThemeWatcher {
         if (sig !== null && sig !== this.lastRuntimeStatSig) {
           this.lastRuntimeStatSig = sig;
           this.scheduleRuntimeReconcile();
+        }
+        const annSig = this.readAnnotationsDirSig();
+        if (annSig !== null && annSig !== this.lastAnnotationsDirSig) {
+          this.lastAnnotationsDirSig = annSig;
+          this.annotationsDirty = true;
+          this.scheduleAnnotationsReconcile();
         }
       }, RUNTIME_STAT_POLL_MS);
       this.runtimeStatTimer.unref();
@@ -825,6 +835,29 @@ export class LiveThemeWatcher {
     } catch {
       return null;
     }
+  }
+
+  private readAnnotationsDirSig(): string | null {
+    let annMtime = 0;
+    let dbMtime = 0;
+    let found = false;
+    try {
+      const st = statSync(path.join(this.antigravityRoot, "annotations"));
+      annMtime = st.mtimeMs;
+      found = true;
+    } catch {
+      // ignore missing annotations dir
+    }
+    try {
+      const st = statSync(
+        path.join(this.antigravityRoot, "conversations", "conversation_summaries.db"),
+      );
+      dbMtime = st.mtimeMs;
+      found = true;
+    } catch {
+      // ignore missing sqlite db
+    }
+    return found ? `${annMtime}:${dbMtime}` : null;
   }
 
   private closeTranscriptWatcher(): void {
@@ -1968,10 +2001,19 @@ export class LiveThemeWatcher {
 
     // Discover the user's active on-screen conversation.
     // Fast-path: when a hook runtime.json event fires while annotationsWatcher is live
-    // and annotations/ hasn't changed, reuse cached activeContext instead of rescanning
-    // 100+ .pbtxt files + SQLite on every keystroke/message.
+    // and annotations/ hasn't changed, reuse cached activeContext ONLY if runtime
+    // didn't just receive a fresh user prompt in a different conversation.
+    const cachedConvId = this.snapshot.activeContext?.conversationId ?? null;
+    const rtActiveId = runtime.lastActiveConversationId;
+    const rtConv = rtActiveId ? runtime.conversations[rtActiveId] : undefined;
+    const rtPromptInDifferentChat =
+      Boolean(rtActiveId && cachedConvId && rtActiveId !== cachedConvId) &&
+      typeof rtConv?.lastMessagePulseAt === "number" &&
+      rtConv.lastMessagePulseAt >= this.lastAnnotationsScanAt - 500;
+
     const canUseCachedContext =
       (opts?.source === "runtime" || opts?.source === "widgets") &&
+      !rtPromptInDifferentChat &&
       this.running &&
       this.annotationsWatcher !== null &&
       annotationsDirExists &&
@@ -2462,6 +2504,7 @@ export class LiveThemeWatcher {
       ) {
         type CrossCandidate = {
           priority: number;
+          sourceConversationId: string;
           trigger: "otherSessionError" | "otherSessionDone" | "otherSessionSignal";
           defaultAnimation: "cornerFlare" | "edgeBeacon" | "horizonShimmer";
           defaultDurationMs: number;
@@ -2493,6 +2536,7 @@ export class LiveThemeWatcher {
             if (conv.baseStatus === "error" && csConfig.onError) {
               considerCandidate({
                 priority: 3,
+                sourceConversationId: otherId,
                 trigger: "otherSessionError",
                 defaultAnimation: "cornerFlare",
                 defaultDurationMs: 2400,
@@ -2501,6 +2545,7 @@ export class LiveThemeWatcher {
             } else if (conv.baseStatus === "done" && csConfig.onDone) {
               considerCandidate({
                 priority: 2,
+                sourceConversationId: otherId,
                 trigger: "otherSessionDone",
                 defaultAnimation: "edgeBeacon",
                 defaultDurationMs: 2200,
@@ -2522,6 +2567,7 @@ export class LiveThemeWatcher {
             ) {
               considerCandidate({
                 priority: 1,
+                sourceConversationId: otherId,
                 trigger: "otherSessionSignal",
                 defaultAnimation: "horizonShimmer",
                 defaultDurationMs: 2200,
@@ -2551,6 +2597,28 @@ export class LiveThemeWatcher {
             );
             this.activeDerivedPulse = crossSessionPulse;
             this.recordTriggerFired(picked.trigger, nowMs);
+
+            // Optional opt-in: allow a neighboring session with its own pinned theme
+            // to also switch the active background/theme (off by default).
+            if (csConfig.allowThemeSwitch === true) {
+              const otherConv = runtime.conversations[picked.sourceConversationId];
+              const otherPinCtx = {
+                conversationId: picked.sourceConversationId,
+                sessionRootId: otherConv?.parentConversationId ?? null,
+                workspacePath: otherConv?.workspacePaths[0] ?? otherConv?.cwd ?? null,
+              };
+              for (const mode of eligibleModes) {
+                const otherResolved = resolvePinnedPreset(
+                  pins,
+                  otherPinCtx,
+                  mode,
+                  availableIds,
+                );
+                if (otherResolved.matchedScope !== "global") {
+                  resolvedByMode[mode] = otherResolved;
+                }
+              }
+            }
           }
         }
       }

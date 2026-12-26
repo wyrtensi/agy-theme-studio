@@ -1037,11 +1037,12 @@ describe("MCP tools contract & visibility", () => {
     assert.equal(s1.reactionScope, "lockedSession");
     assert.equal(s1.lockedSessionId, "sess-b");
     assert.deepEqual(s1.crossSessionSignals, {
-      enabled: true,
+      enabled: false,
       onDone: true,
       onError: true,
       onSubagentFinished: true,
       onLongRun: true,
+      allowThemeSwitch: false,
     });
 
     const stateRes = await callTool("app_get_state");
