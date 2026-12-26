@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { fallbackColorForTrigger, shiftHexHue } from "../engine/effects.ts";
 import { ThemeMaterializer } from "../engine/materializer.ts";
-import { classifyHookToolTrigger } from "../hook/index.ts";
+import { classifyHookToolTrigger } from "../shared/tool-classify.ts";
 import { ContextResolver, type ActiveContext } from "./context.ts";
 import { ExternalDataManager } from "./datasources.ts";
 import { resolvePinnedPreset } from "./pins.ts";

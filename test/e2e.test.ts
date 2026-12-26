@@ -482,4 +482,60 @@ describe("AGY Theme Studio E2E over real MCP stdio, hook CLI, and packaging", ()
     assert.ok(existsSync(outZip));
     assert.ok(statSync(outZip).size > 50 * 1024, "Release zip must contain built bundles");
   });
+
+  it("hooks.json uses grouped matcher+hooks wrappers for PreToolUse/PostToolUse and bundled server.mjs answers MCP initialize cleanly", async () => {
+    const hooksJson = JSON.parse(
+      readFileSync(path.join(projectRoot, "hooks.json"), "utf8"),
+    ) as Record<string, Record<string, unknown[]>>;
+    const lifecycle = hooksJson["agy-theme-studio-lifecycle"];
+    assert.ok(lifecycle, "hooks.json must define agy-theme-studio-lifecycle");
+    for (const toolEvent of ["PreToolUse", "PostToolUse"] as const) {
+      const groups = lifecycle[toolEvent];
+      assert.ok(Array.isArray(groups) && groups.length > 0, `${toolEvent} must be a non-empty array`);
+      for (const group of groups) {
+        const g = group as Record<string, unknown>;
+        assert.equal(typeof g.matcher, "string", `${toolEvent} group must have string matcher`);
+        assert.ok(Array.isArray(g.hooks) && g.hooks.length > 0, `${toolEvent} group must wrap handlers in hooks[]`);
+      }
+    }
+
+    const dataDir = makeTempDir("ts-e2e-stdio-data-");
+    const pluginRoot = makeTempDir("ts-e2e-stdio-root-");
+    const initReq =
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2024-11-05",
+          capabilities: {},
+          clientInfo: { name: "stdio-smoke", version: "1.0.0" },
+        },
+      }) + "\n";
+
+    const res = spawnSync(
+      process.execPath,
+      [
+        path.join(projectRoot, "dist", "server.mjs"),
+        `--data-dir=${dataDir}`,
+        `--plugin-root=${pluginRoot}`,
+      ],
+      {
+        cwd: projectRoot,
+        input: initReq,
+        encoding: "utf8",
+        timeout: 8000,
+      },
+    );
+
+    const firstLine = (res.stdout || "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.length > 0);
+    assert.ok(firstLine, `Expected JSON-RPC response on stdout; stderr=${res.stderr}`);
+    const parsed = JSON.parse(firstLine) as { jsonrpc?: string; id?: number; result?: { serverInfo?: { name?: string } } };
+    assert.equal(parsed.jsonrpc, "2.0", `First stdout line must be MCP JSON-RPC, got: ${firstLine}`);
+    assert.equal(parsed.id, 1);
+    assert.equal(parsed.result?.serverInfo?.name, "agy-theme-studio");
+  });
 });

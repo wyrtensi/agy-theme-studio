@@ -484,19 +484,28 @@ describe("processHookEvent", () => {
     // 6. Verify hooks.json registers all 6 native hooks with exact matcher and timeout: 5
     const hooksJson = JSON.parse(
       readFileSync(path.join(projectRoot, "hooks.json"), "utf8"),
-    ) as Record<string, Record<string, Array<{ type: string; command: string; matcher?: string; timeout: number }>>>;
+    ) as Record<
+      string,
+      Record<
+        string,
+        Array<{
+          type?: string;
+          command?: string;
+          matcher?: string;
+          timeout?: number;
+          hooks?: Array<{ type: string; command: string; timeout: number }>;
+        }>
+      >
+    >;
     const lifecycle = hooksJson["agy-theme-studio-lifecycle"];
     assert.ok(lifecycle);
-    for (const hookName of [
-      "SessionStart",
-      "PreInvocation",
-      "PreToolUse",
-      "PostToolUse",
-      "PostInvocation",
-      "Stop",
-    ]) {
-      assert.ok(Array.isArray(lifecycle[hookName]), `Missing hook ${hookName}`);
-      assert.equal(lifecycle[hookName]![0]?.timeout, 5);
+    for (const flatHook of ["SessionStart", "PreInvocation", "PostInvocation", "Stop"]) {
+      assert.ok(Array.isArray(lifecycle[flatHook]), `Missing hook ${flatHook}`);
+      assert.equal(lifecycle[flatHook]![0]?.timeout, 5);
+    }
+    for (const toolHook of ["PreToolUse", "PostToolUse"]) {
+      assert.ok(Array.isArray(lifecycle[toolHook]), `Missing hook ${toolHook}`);
+      assert.equal(lifecycle[toolHook]![0]?.hooks?.[0]?.timeout, 5);
     }
     assert.ok(lifecycle.PreToolUse![0]?.matcher?.includes("exit_plan_mode"));
     assert.ok(lifecycle.PostToolUse![0]?.matcher?.includes("call_mcp_tool"));

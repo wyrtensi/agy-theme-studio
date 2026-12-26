@@ -8,7 +8,7 @@
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-1.1.0-60a5fa?style=flat-square)](package.json)
+[![Version](https://img.shields.io/badge/version-1.1.1-60a5fa?style=flat-square)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-34d399?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D20.19%20%7C%2022%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
@@ -130,7 +130,7 @@ flowchart LR
 
 ### Вариант 1: Архив из GitHub Releases (рекомендуется)
 
-1. Скачайте `agy-theme-studio-v1.1.0.zip` со страницы релизов GitHub.
+1. Скачайте `agy-theme-studio-v1.1.1.zip` со страницы релизов GitHub.
 2. Распакуйте архив в каталог плагинов Antigravity так, чтобы файлы находились в:
    - Windows: `%USERPROFILE%\.gemini\config\plugins\agy-theme-studio\`
    - macOS / Linux: `~/.gemini/config/plugins/agy-theme-studio/`
@@ -156,7 +156,7 @@ npm run install:local
 npm run typecheck         # Проверка типов TypeScript
 npm run build             # Сборка сервера, хука и автономного UI
 npm test                  # Полный прогон тестов и проверки приватности
-npm run package           # Сборка release/agy-theme-studio-v1.1.0.zip
+npm run package           # Сборка release/agy-theme-studio-v1.1.1.zip
 node scripts/bake-shaders.mjs
 ```
 

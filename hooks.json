@@ -16,18 +16,26 @@
     ],
     "PreToolUse": [
       {
-        "type": "command",
-        "command": "node ./dist/hook.mjs",
         "matcher": "run_command|edit_file|write_file|replace_file_content|multi_replace_file_content|browser.*|chrome.*|invoke_subagent|swarm|run_workflow|call_mcp_tool|exit_plan_mode|search_web|grep_search|find_by_name",
-        "timeout": 5
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./dist/hook.mjs",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [
       {
-        "type": "command",
-        "command": "node ./dist/hook.mjs",
         "matcher": "run_command|edit_file|write_file|replace_file_content|multi_replace_file_content|browser.*|chrome.*|invoke_subagent|swarm|run_workflow|call_mcp_tool|exit_plan_mode|search_web|grep_search|find_by_name",
-        "timeout": 5
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./dist/hook.mjs",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostInvocation": [

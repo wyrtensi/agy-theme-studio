@@ -22,7 +22,7 @@ import {
 } from "../shared/paths.ts";
 
 export const SERVER_NAME = "agy-theme-studio";
-export const SERVER_VERSION = "1.1.0";
+export const SERVER_VERSION = "1.1.1";
 
 export interface ServerCliArgs {
   dataDir?: string;

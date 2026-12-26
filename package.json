@@ -1,7 +1,7 @@
 {
   "name": "agy-theme-studio",
   "displayName": "AGY Theme Studio",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "module",
   "license": "MIT",
   "description": "Visual theme studio, WebGL2 shader and animated SVG wallpaper engine, WCAG AA contrast validator, adaptive live HUD widgets, and live chat/project/status theme switcher for Antigravity.",
