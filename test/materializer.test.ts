@@ -707,5 +707,48 @@ describe("ThemeMaterializer dual live-slot A/B engine", () => {
       "utf8",
     );
     assert.equal(clearCol.includes("ts-chat-text-scrim"), false);
+
+    // 4. Bundled scenic theme with a readingVeil layer on `chat` forwards it to `chatColumn` in matte mode
+    store.updateSettings({ chatStageMode: "matte" });
+    const scenic = structuredClone(deepIndigo);
+    scenic.id = "scenic-veil-test";
+    scenic.surfaces.chat.mode = "bundledAsset";
+    scenic.surfaces.chat.layers = [
+      {
+        id: "scenic-veil",
+        type: "readingVeil",
+        name: "Scenic Reading Veil",
+        enabled: true,
+        opacity: 0.55,
+        x: 50,
+        y: 50,
+        scale: 1,
+        rotation: 0,
+        colors: ["#0e1018", "#a8c7fa"],
+        speed: 0,
+        centerWidthPct: 68,
+        veilColor: "#0e1018",
+        featherPct: 14,
+      },
+    ];
+    scenic.surfaces.chatColumn.enabled = false;
+    scenic.surfaces.chatColumn.layers = [];
+    const scenicRes = mat.updateLiveSlot("dark", {
+      recipe: scenic,
+      baseStatus: "idle",
+      pulse: null,
+      forceSwap: true,
+      nowMs: 16_000,
+    });
+    assert.equal(scenicRes.ok, true);
+    const scenicJson = JSON.parse(
+      readFileSync(path.join(pluginRoot, "themes", "live-dark.json"), "utf8"),
+    ) as ThemePluginJson;
+    const scenicCol = readFileSync(
+      path.join(pluginRoot, scenicJson.wallpapers!.chatColumn!.src),
+      "utf8",
+    );
+    assert.equal(validateSvgXml(scenicCol).ok, true);
+    assert.ok(scenicCol.includes("-veil"), "bundledAsset chat readingVeil must forward onto chatColumn");
   });
 });

@@ -27,7 +27,7 @@ import {
   type ConversationSummary,
 } from "./context.ts";
 import { ExternalDataManager, redactWidgetsStore } from "./datasources.ts";
-import { removePin, setPin } from "./pins.ts";
+import { removePin, resolvePinnedPreset, setPin } from "./pins.ts";
 import {
   mergeRedactedDataSourceHeaders,
   mimeForAssetExt,
@@ -981,15 +981,40 @@ export function registerThemeStudioTools(
         capped = pubRes.capped;
       }
 
+      const liveSnap = deps.watcher.getSnapshot();
+
       if (setGlobalPin !== false) {
-        const pins = deps.store.loadPins();
-        const updatedPins = setPin(pins, "global", "global", {
+        let updatedPins = setPin(deps.store.loadPins(), "global", "global", {
           [recipe.mode]: recipe.id,
         });
+        // If the active chat/session/project has a narrower pin overriding global for this mode,
+        // update that pin too so clicking Apply never immediately reverts to the old pinned theme.
+        const activeCtx = liveSnap.activeContext;
+        if (activeCtx) {
+          const lib = deps.store.loadLibrary();
+          const availableIds = new Set(lib.themeMap.keys());
+          const resolved = resolvePinnedPreset(
+            updatedPins,
+            {
+              conversationId: activeCtx.conversationId,
+              sessionRootId: activeCtx.sessionRootId,
+              workspacePath: activeCtx.workspacePath,
+            },
+            recipe.mode,
+            availableIds,
+          );
+          if (resolved.matchedScope !== "global" && resolved.matchedKey) {
+            updatedPins = setPin(
+              updatedPins,
+              resolved.matchedScope,
+              resolved.matchedKey,
+              { [recipe.mode]: recipe.id },
+            );
+          }
+        }
         deps.store.savePins(updatedPins);
       }
 
-      const liveSnap = deps.watcher.getSnapshot();
       const slotRes = deps.materializer.updateLiveSlot(recipe.mode, {
         recipe,
         baseStatus: liveSnap.activeStatus,

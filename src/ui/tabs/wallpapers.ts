@@ -1038,10 +1038,20 @@ export function renderWallpapersTab(
   let stageImgEl: HTMLImageElement | null = null;
   let stageCanvasEl: HTMLCanvasElement | null = null;
 
+  function isVividChatPreview(cur: ThemeRecipe): boolean {
+    return (
+      activeSurface === "chat" &&
+      (ctx.state.settings.chatStageMode ?? "matte") === "vividScrim" &&
+      cur.surfaces.home.enabled
+    );
+  }
+
   function applyStageVeilAndWeather(cur: ThemeRecipe): void {
+    const vividActive = isVividChatPreview(cur);
+    const scrimOn = vividActive && (ctx.state.settings.chatScrimOpacity ?? 0.56) > 0.005;
     const s = cur.surfaces[activeSurface];
     const veil = s.layers.find((l): l is ReadingVeilLayer => l.type === "readingVeil" && l.enabled);
-    if (s.mode === "bundledAsset" && veil) {
+    if (s.mode === "bundledAsset" && veil && !scrimOn) {
       const half = Math.min(48, Math.max(18, veil.centerWidthPct / 2));
       const color = veil.veilColor ?? cur.seeds.background;
       stageVeilEl.style.background = `linear-gradient(90deg, transparent 0%, ${color} ${50 - half}%, ${color} ${50 + half}%, transparent 100%)`;
@@ -1074,14 +1084,18 @@ export function renderWallpapersTab(
 
   function refreshStageMedia(syncServer = false): void {
     const cur = ctx.getSelectedTheme();
-    const s = cur.surfaces[activeSurface];
+    const vividActive = isVividChatPreview(cur);
+    const s = vividActive ? cur.surfaces.home : cur.surfaces[activeSurface];
+    const effectiveOpacity = vividActive
+      ? (ctx.state.settings.chatBackdropOpacity ?? 0.96)
+      : s.opacity;
     stageFrame.style.backgroundColor = cur.seeds.background;
     applyStageVeilAndWeather(cur);
 
     if (s.mode === "shader") {
       const shaderCfg = s.shader ?? defaultShaderConfig(cur);
       if (stageCanvasEl) {
-        stageCanvasEl.style.opacity = s.enabled ? String(s.opacity) : "0.18";
+        stageCanvasEl.style.opacity = s.enabled ? String(effectiveOpacity) : "0.18";
       }
       if (liveShaderController) {
         liveShaderController.updateConfig(shaderCfg);
@@ -1095,7 +1109,7 @@ export function renderWallpapersTab(
     }
 
     if (!stageImgEl) return;
-    stageImgEl.style.opacity = s.enabled ? String(s.opacity) : "0.18";
+    stageImgEl.style.opacity = s.enabled ? String(effectiveOpacity) : "0.18";
     stageImgEl.style.imageRendering = s.rendering === "pixelated" ? "pixelated" : "auto";
 
     if (s.mode === "bundledAsset") {

@@ -612,23 +612,55 @@ export class ThemeMaterializer {
 
       // 3. ChatColumn surface (hosts live status/pulse SVGs whenever `chat`
       // resolves to a raster/WebP asset, hosts the feathered reading scrim in `vividScrim`
-      // mode, and hosts adaptive live widgets whenever enabled widgets target `chatColumn`
-      // or `both` — even if preset chatColumn was disabled!)
+      // mode, forwards enabled `readingVeil` / `weatherAtmosphere` overlays from raster
+      // `chat` surfaces so bundled scenic controls actually take effect, and hosts adaptive
+      // live widgets whenever enabled widgets target `chatColumn` or `both`.)
       const colSurface = recipe.surfaces.chatColumn;
       if (chatUsesRasterOrAsset) {
-        const colSvg =
+        const vividScrimHandlesVeil =
+          isVividChat && chatStage.scrimOpacity > 0.005;
+        const forwardedOverlays = chatSurface.layers.filter(
+          (l) =>
+            l.enabled &&
+            (l.type === "weatherAtmosphere" ||
+              (l.type === "readingVeil" && !vividScrimHandlesVeil)),
+        );
+        const colBaseLayers =
           colSurface.enabled && colSurface.mode === "layered"
-            ? compileSurfaceSvg(
-                recipe,
-                "chatColumn",
-                { baseStatus, pulse, chatStage },
-                chatColumnWidgetOverlay,
-              ).svg
-            : compileEffectOverlaySvg(
-                recipe,
-                { baseStatus, pulse, chatStage },
-                chatColumnWidgetOverlay,
-              );
+            ? vividScrimHandlesVeil
+              ? colSurface.layers.filter((l) => l.type !== "readingVeil")
+              : colSurface.layers
+            : [];
+        const mergedColLayers = [...colBaseLayers, ...forwardedOverlays];
+
+        let colSvg: string;
+        if (mergedColLayers.length > 0) {
+          const colRecipe: ThemeRecipe = {
+            ...recipe,
+            surfaces: {
+              ...recipe.surfaces,
+              chatColumn: {
+                ...colSurface,
+                enabled: true,
+                mode: "layered",
+                opacity: 1,
+                layers: mergedColLayers,
+              },
+            },
+          };
+          colSvg = compileSurfaceSvg(
+            colRecipe,
+            "chatColumn",
+            { baseStatus, pulse, chatStage },
+            chatColumnWidgetOverlay,
+          ).svg;
+        } else {
+          colSvg = compileEffectOverlaySvg(
+            recipe,
+            { baseStatus, pulse, chatStage },
+            chatColumnWidgetOverlay,
+          );
+        }
         const relPath = `assets/live-${mode}-chatColumn-${nextSlot}.svg`;
         const fullPath = resolveSafeSubpath(this.pluginRoot, relPath);
         if (!fullPath) {
@@ -639,7 +671,7 @@ export class ThemeMaterializer {
           src: relPath,
           rendering: colSurface.enabled ? colSurface.rendering : "auto",
           opacity:
-            hasChatColumnWidgets || isVividChat
+            hasChatColumnWidgets || isVividChat || forwardedOverlays.length > 0
               ? 1
               : colSurface.enabled
                 ? colSurface.opacity

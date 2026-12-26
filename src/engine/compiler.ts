@@ -25,7 +25,7 @@ function renderChatTextScrim(
   }
   const widthPct = Math.min(100, Math.max(40, Number.isFinite(chatStage.scrimWidthPct) ? chatStage.scrimWidthPct : 72));
   const featherPct = Math.min(30, Math.max(2, Number.isFinite(chatStage.scrimFeatherPct) ? chatStage.scrimFeatherPct : 12));
-  const bg = recipe.seeds.background;
+  const bg = recipe.mode === "dark" ? "#05070c" : recipe.seeds.background;
   const n = (v: number) => Number(v.toFixed(3));
   const p = (v: number) => `${Number(Math.min(100, Math.max(0, v)).toFixed(1))}%`;
 
