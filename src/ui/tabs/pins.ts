@@ -392,13 +392,39 @@ export function renderPinsTab(
       });
       stDot.style.backgroundColor = statusDotColor(liveStatus);
 
-      const pinOneBtn = el("button", {
-        className: "btn btn--xs",
-        text: ctx.tr("pins.sessions.pinTheme"),
-        attrs: { type: "button" },
+      const scopeBucket =
+        targetScope === "session" ? state.pins.sessions : state.pins.chats;
+      const existingPin = scopeBucket[targetId];
+      const activePinnedId = existingPin?.dark ?? existingPin?.light ?? "";
+
+      const presetSel = el("select", {
+        className: "select select--compact",
+        attrs: {
+          "aria-label": ctx.tr("pins.sessions.pinTheme"),
+          style: "max-width: 170px;",
+        },
       });
-      pinOneBtn.addEventListener("click", () => {
-        void ctx.pinTheme({ scope: targetScope, targetId, presetId: currentTheme.id });
+      presetSel.appendChild(
+        el("option", {
+          text: `— ${ctx.tr("reactions.zone.auto")} —`,
+          attrs: { value: "" },
+        }),
+      );
+      for (const th of state.themes) {
+        const opt = el("option", {
+          text: `${th.name} (${th.mode === "dark" ? "D" : "L"})`,
+          attrs: { value: th.id },
+        });
+        if (th.id === activePinnedId) opt.selected = true;
+        presetSel.appendChild(opt);
+      }
+      presetSel.addEventListener("change", () => {
+        const val = presetSel.value;
+        if (!val) {
+          void ctx.unpinTheme({ scope: targetScope, targetId });
+        } else {
+          void ctx.pinTheme({ scope: targetScope, targetId, presetId: val });
+        }
       });
 
       const pinPairBtn = el("button", {
@@ -446,7 +472,7 @@ export function renderPinsTab(
               ? el("span", { className: "w-chip tabular", text: ctx.tr("pins.sessions.children", { n: conv.childCount }) })
               : null,
           ),
-          el("div", { className: "session-row__actions" }, pinOneBtn, pinPairBtn, lockBtn),
+          el("div", { className: "session-row__actions" }, presetSel, pinPairBtn, lockBtn),
         ),
       );
     }

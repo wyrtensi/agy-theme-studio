@@ -75,7 +75,10 @@ export const DEFAULT_SETTINGS: SettingsStore = Object.freeze({
     onLongRun: false,
   }),
   chatStageMode: "matte",
+  chatBackdropOpacity: 0.96,
   chatScrimOpacity: 0.56,
+  chatScrimWidthPct: 72,
+  chatScrimFeatherPct: 12,
   chatEffectBoost: 1.45,
 });
 

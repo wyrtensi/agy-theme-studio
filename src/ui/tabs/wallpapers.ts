@@ -842,6 +842,61 @@ export function renderWallpapersTab(
     ),
   );
 
+  // Optional Home-in-Chat stage controls right inside Wallpapers
+  const st = ctx.state.settings;
+  const chatMode = st.chatStageMode ?? "matte";
+  const stageNum = (
+    key: I18nKey,
+    val: number,
+    min: number,
+    max: number,
+    step: number,
+    onSave: (n: number) => void,
+  ) => {
+    const inp = el("input", {
+      className: "input input--compact tabular",
+      attrs: { type: "number", min: String(min), max: String(max), step: String(step), value: String(val), style: "width:62px" },
+    });
+    inp.addEventListener("change", () => {
+      const n = Math.min(max, Math.max(min, Math.round(Number(inp.value) || val)));
+      inp.value = String(n);
+      onSave(n);
+    });
+    return el("label", { className: "rx-num" }, el("span", { text: ctx.tr(key) }), inp);
+  };
+  const stageBar = el(
+    "div",
+    { className: "rx-bar", attrs: { style: "margin-bottom:10px" } },
+    el("span", { className: "field__label", text: ctx.tr("reactions.chatStage.title") }),
+    createSwitch({
+      label: ctx.tr("reactions.chatStage.vividScrim"),
+      checked: chatMode === "vividScrim",
+      onChange: (checked) => {
+        void ctx.updateSettings({ chatStageMode: checked ? "vividScrim" : "matte" });
+      },
+    }),
+  );
+  if (chatMode === "vividScrim") {
+    stageBar.append(
+      stageNum("reactions.chatStage.backdrop", Math.round((st.chatBackdropOpacity ?? 0.96) * 100), 35, 100, 5, (n) => {
+        void ctx.updateSettings({ chatBackdropOpacity: Number((n / 100).toFixed(2)) });
+      }),
+      stageNum("reactions.chatStage.scrim", Math.round((st.chatScrimOpacity ?? 0.56) * 100), 0, 90, 5, (n) => {
+        void ctx.updateSettings({ chatScrimOpacity: Number((n / 100).toFixed(2)) });
+      }),
+      stageNum("reactions.chatStage.width", st.chatScrimWidthPct ?? 72, 40, 100, 4, (n) => {
+        void ctx.updateSettings({ chatScrimWidthPct: n });
+      }),
+      stageNum("reactions.chatStage.feather", st.chatScrimFeatherPct ?? 12, 2, 30, 2, (n) => {
+        void ctx.updateSettings({ chatScrimFeatherPct: n });
+      }),
+      stageNum("reactions.chatStage.boost", Math.round((st.chatEffectBoost ?? 1.45) * 100), 100, 220, 10, (n) => {
+        void ctx.updateSettings({ chatEffectBoost: Number((n / 100).toFixed(2)) });
+      }),
+    );
+  }
+  container.appendChild(stageBar);
+
   /* ------------------------------------------------------------------------ */
   /* Left Column: Sticky Live Preview Stage                                   */
   /* ------------------------------------------------------------------------ */
@@ -1113,13 +1168,20 @@ export function renderWallpapersTab(
   }
 
   // Mount either the 1 live WebGL2 canvas (shader mode) or the image stage
-  if (surface.mode === "shader") {
-    const shaderCfg = surface.shader ?? defaultShaderConfig(recipe);
+  const previewVividHome =
+    activeSurface === "chat" &&
+    chatMode === "vividScrim" &&
+    recipe.surfaces.home.enabled;
+  const previewSurface = previewVividHome ? recipe.surfaces.home : surface;
+  if (previewSurface.mode === "shader") {
+    const shaderCfg = previewSurface.shader ?? defaultShaderConfig(recipe);
     const canvas = el("canvas", {
       className: "stage-canvas",
       attrs: { width: "640", height: "400" },
     });
-    canvas.style.opacity = surface.enabled ? String(surface.opacity) : "0.18";
+    canvas.style.opacity = previewSurface.enabled
+      ? String(previewVividHome ? (st.chatBackdropOpacity ?? 0.96) : previewSurface.opacity)
+      : "0.18";
     stageCanvasEl = canvas;
     stageMediaLayer.appendChild(canvas);
 
@@ -1143,6 +1205,31 @@ export function renderWallpapersTab(
       attrs: { alt: `${recipe.name} ${activeSurface} preview` },
     });
     stageMediaLayer.appendChild(stageImgEl);
+  }
+
+  if (previewVividHome) {
+    const scrimSvg = compileSvgLocal(recipe, "chatColumn", {
+      baseStatus: "idle",
+      pulse: null,
+      chatStage: {
+        mode: "vividScrim",
+        backdropOpacity: st.chatBackdropOpacity ?? 0.96,
+        scrimOpacity: st.chatScrimOpacity ?? 0.56,
+        scrimWidthPct: st.chatScrimWidthPct ?? 72,
+        scrimFeatherPct: st.chatScrimFeatherPct ?? 12,
+        effectBoost: st.chatEffectBoost ?? 1.45,
+      },
+    }).svg;
+    stageMediaLayer.appendChild(
+      el("img", {
+        className: "stage-img",
+        attrs: {
+          src: svgToDataUrl(scrimSvg),
+          alt: "",
+          style: "position:absolute;inset:0;pointer-events:none",
+        },
+      }),
+    );
   }
 
   // Readability guard slot below stage meta

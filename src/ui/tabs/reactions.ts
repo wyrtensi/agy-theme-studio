@@ -433,7 +433,10 @@ export function renderReactionsTab(
     return el("label", { className: "rx-num" }, el("span", { text: ctx.tr(labelKey) }), inp);
   };
   const chatMode = st.chatStageMode ?? "matte";
+  const bgPct = Math.round((st.chatBackdropOpacity ?? 0.96) * 100);
   const scrimPct = Math.round((st.chatScrimOpacity ?? 0.56) * 100);
+  const widthPct = st.chatScrimWidthPct ?? 72;
+  const featherPct = st.chatScrimFeatherPct ?? 12;
   const boostPct = Math.round((st.chatEffectBoost ?? 1.45) * 100);
   const modeBtn = (m: "matte" | "vividScrim", key: I18nKey) => {
     const b = el("button", {
@@ -455,8 +458,17 @@ export function renderReactionsTab(
   );
   if (chatMode === "vividScrim") {
     chatStageBar.append(
-      numSetting("reactions.chatStage.scrim", scrimPct, 15, 85, 5, (n) => {
+      numSetting("reactions.chatStage.backdrop", bgPct, 35, 100, 5, (n) => {
+        void ctx.updateSettings({ chatBackdropOpacity: Number((n / 100).toFixed(2)) });
+      }),
+      numSetting("reactions.chatStage.scrim", scrimPct, 0, 90, 5, (n) => {
         void ctx.updateSettings({ chatScrimOpacity: Number((n / 100).toFixed(2)) });
+      }),
+      numSetting("reactions.chatStage.width", widthPct, 40, 100, 4, (n) => {
+        void ctx.updateSettings({ chatScrimWidthPct: n });
+      }),
+      numSetting("reactions.chatStage.feather", featherPct, 2, 30, 2, (n) => {
+        void ctx.updateSettings({ chatScrimFeatherPct: n });
       }),
       numSetting("reactions.chatStage.boost", boostPct, 100, 220, 10, (n) => {
         void ctx.updateSettings({ chatEffectBoost: Number((n / 100).toFixed(2)) });
@@ -517,7 +529,10 @@ export function renderReactionsTab(
       pulse: previewPulse,
       chatStage: {
         mode: ctx.state.settings.chatStageMode ?? "matte",
+        backdropOpacity: ctx.state.settings.chatBackdropOpacity ?? 0.96,
         scrimOpacity: ctx.state.settings.chatScrimOpacity ?? 0.56,
+        scrimWidthPct: ctx.state.settings.chatScrimWidthPct ?? 72,
+        scrimFeatherPct: ctx.state.settings.chatScrimFeatherPct ?? 12,
         effectBoost: ctx.state.settings.chatEffectBoost ?? 1.45,
       },
     });

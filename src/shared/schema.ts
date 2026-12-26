@@ -720,7 +720,10 @@ export const settingsStoreSchema = z.object({
     ...DEFAULT_CROSS_SESSION_SIGNALS,
   }),
   chatStageMode: chatStageModeSchema.default("matte"),
-  chatScrimOpacity: z.number().min(0.15).max(0.85).default(0.56),
+  chatBackdropOpacity: z.number().min(0.35).max(1).default(0.96),
+  chatScrimOpacity: z.number().min(0).max(0.9).default(0.56),
+  chatScrimWidthPct: z.number().int().min(40).max(100).default(72),
+  chatScrimFeatherPct: z.number().int().min(2).max(30).default(12),
   chatEffectBoost: z.number().min(1).max(2.2).default(1.45),
 });
 

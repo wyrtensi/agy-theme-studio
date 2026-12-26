@@ -652,10 +652,13 @@ describe("ThemeMaterializer dual live-slot A/B engine", () => {
     );
     assert.equal(matteCol.includes("ts-chat-text-scrim"), false);
 
-    // 2. Switching to vividScrim promotes home asset to chat, raises opacity, and renders scrim BEFORE effects
+    // 2. Switching to vividScrim promotes home asset to chat, applies custom backdrop/scrim/width/feather, and renders scrim BEFORE effects
     store.updateSettings({
       chatStageMode: "vividScrim",
-      chatScrimOpacity: 0.58,
+      chatBackdropOpacity: 0.92,
+      chatScrimOpacity: 0.62,
+      chatScrimWidthPct: 64,
+      chatScrimFeatherPct: 16,
       chatEffectBoost: 1.5,
     });
     const vividRes = mat.updateLiveSlot("dark", {
@@ -672,7 +675,7 @@ describe("ThemeMaterializer dual live-slot A/B engine", () => {
       readFileSync(path.join(pluginRoot, "themes", "live-dark.json"), "utf8"),
     ) as ThemePluginJson;
     assert.equal(vividJson.wallpapers?.chat?.src, "assets/bundled/deep-indigo-home.webp");
-    assert.ok((vividJson.wallpapers?.chat?.opacity ?? 0) >= 0.94);
+    assert.equal(vividJson.wallpapers?.chat?.opacity, 0.92);
 
     const vividCol = readFileSync(
       path.join(pluginRoot, vividJson.wallpapers!.chatColumn!.src),
@@ -682,6 +685,27 @@ describe("ThemeMaterializer dual live-slot A/B engine", () => {
     const scrimIdx = vividCol.indexOf('data-chat-stage="vividScrim"');
     const effectIdx = vividCol.indexOf('data-effect-animation="waterRippleUp"');
     assert.ok(scrimIdx > 0, "vividScrim must render feathered text scrim on chatColumn");
+    assert.ok(vividCol.includes('data-scrim-width="64"'), "scrim width must reflect settings");
     assert.ok(effectIdx > scrimIdx, "reaction animations must layer ABOVE the text scrim");
+
+    // 3. Setting scrimOpacity to 0 keeps the vivid home wallpaper while omitting scrim rects
+    store.updateSettings({ chatScrimOpacity: 0 });
+    const clearRes = mat.updateLiveSlot("dark", {
+      recipe: deepIndigo,
+      baseStatus: "idle",
+      pulse: null,
+      nowMs: 14_000,
+    });
+    assert.equal(clearRes.ok, true);
+    assert.equal(clearRes.updated, true);
+    const clearJson = JSON.parse(
+      readFileSync(path.join(pluginRoot, "themes", "live-dark.json"), "utf8"),
+    ) as ThemePluginJson;
+    assert.equal(clearJson.wallpapers?.chat?.src, "assets/bundled/deep-indigo-home.webp");
+    const clearCol = readFileSync(
+      path.join(pluginRoot, clearJson.wallpapers!.chatColumn!.src),
+      "utf8",
+    );
+    assert.equal(clearCol.includes("ts-chat-text-scrim"), false);
   });
 });

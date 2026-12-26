@@ -756,7 +756,10 @@ export type ChatStageMode = (typeof CHAT_STAGE_MODES)[number];
 
 export interface ChatStageOptions {
   mode: ChatStageMode;
+  backdropOpacity: number;
   scrimOpacity: number;
+  scrimWidthPct: number;
+  scrimFeatherPct: number;
   effectBoost: number;
 }
 
@@ -786,7 +789,10 @@ export interface SettingsStore {
   lockedSessionId: string | null;
   crossSessionSignals: CrossSessionSignalsConfig;
   chatStageMode?: ChatStageMode;
+  chatBackdropOpacity?: number;
   chatScrimOpacity?: number;
+  chatScrimWidthPct?: number;
+  chatScrimFeatherPct?: number;
   chatEffectBoost?: number;
 }
 

@@ -411,7 +411,10 @@ export class ThemeMaterializer {
     const currentSettings = this.store.loadSettings();
     const chatStage = {
       mode: currentSettings.chatStageMode ?? "matte",
+      backdropOpacity: currentSettings.chatBackdropOpacity ?? 0.96,
       scrimOpacity: currentSettings.chatScrimOpacity ?? 0.56,
+      scrimWidthPct: currentSettings.chatScrimWidthPct ?? 72,
+      scrimFeatherPct: currentSettings.chatScrimFeatherPct ?? 12,
       effectBoost: currentSettings.chatEffectBoost ?? 1.45,
     };
 
@@ -424,7 +427,10 @@ export class ThemeMaterializer {
       pulseNonce ?? "none",
       widgetsFingerprint,
       chatStage.mode,
+      String(chatStage.backdropOpacity),
       String(chatStage.scrimOpacity),
+      String(chatStage.scrimWidthPct),
+      String(chatStage.scrimFeatherPct),
       String(chatStage.effectBoost),
     ].join("|");
 
@@ -561,29 +567,29 @@ export class ThemeMaterializer {
       }
 
       // 2. Chat surface (always kept clean of widgets; animated WebP stays untouched)
-      // In `vividScrim` chat stage mode, promote the richer `home` wallpaper onto `chat`
-      // while `chatColumn` renders a feathered reading-safe scrim behind prose.
+      // In `vividScrim` chat stage mode, promote the richer `home` wallpaper (WebP,
+      // bundled scene, custom asset, layered SVG, or customSvg) onto `chat` while
+      // `chatColumn` renders a customizable feathered reading scrim behind prose.
       const chatSurface = recipe.surfaces.chat;
       const isVividChat = chatStage.mode === "vividScrim";
+      const activeChatSource = isVividChat && homeSurface.enabled ? homeSurface : chatSurface;
+      const activeChatCompileKey: SurfaceKey =
+        isVividChat && homeSurface.enabled ? "home" : "chat";
       let chatUsesRasterOrAsset = false;
-      if (chatSurface.enabled) {
-        const resolvedVividHome =
-          isVividChat && homeSurface.enabled
-            ? this.resolveSurfaceRasterOrCustomAsset(homeSurface)
-            : null;
+      if (activeChatSource.enabled) {
         const resolvedChatAsset =
-          resolvedVividHome ?? this.resolveSurfaceRasterOrCustomAsset(chatSurface);
+          this.resolveSurfaceRasterOrCustomAsset(activeChatSource);
         if (resolvedChatAsset) {
           chatUsesRasterOrAsset = true;
           wallpapers.chat = {
             src: resolvedChatAsset.relativeSrc,
-            rendering: resolvedVividHome ? homeSurface.rendering : chatSurface.rendering,
+            rendering: activeChatSource.rendering,
             opacity: isVividChat
-              ? Math.max(chatSurface.opacity, 0.94)
+              ? chatStage.backdropOpacity
               : chatSurface.opacity,
           };
-        } else if (chatSurface.mode !== "customAsset") {
-          const compiled = compileSurfaceSvg(recipe, "chat", {
+        } else if (activeChatSource.mode !== "customAsset") {
+          const compiled = compileSurfaceSvg(recipe, activeChatCompileKey, {
             baseStatus,
             pulse,
             chatStage,
@@ -596,9 +602,9 @@ export class ThemeMaterializer {
           atomicWriteFile(fullPath, compiled.svg);
           wallpapers.chat = {
             src: relPath,
-            rendering: chatSurface.rendering,
+            rendering: activeChatSource.rendering,
             opacity: isVividChat
-              ? Math.max(chatSurface.opacity, 0.94)
+              ? chatStage.backdropOpacity
               : chatSurface.opacity,
           };
         }

@@ -1718,7 +1718,10 @@ export function registerThemeStudioTools(
         lockedSessionId: safeIdSchema.nullable().optional(),
         crossSessionSignals: crossSessionSignalsConfigSchema.partial().optional(),
         chatStageMode: chatStageModeSchema.optional(),
-        chatScrimOpacity: z.number().min(0.15).max(0.85).optional(),
+        chatBackdropOpacity: z.number().min(0.35).max(1).optional(),
+        chatScrimOpacity: z.number().min(0).max(0.9).optional(),
+        chatScrimWidthPct: z.number().int().min(40).max(100).optional(),
+        chatScrimFeatherPct: z.number().int().min(2).max(30).optional(),
         chatEffectBoost: z.number().min(1).max(2.2).optional(),
       },
       visibility: ["app"],
@@ -1769,8 +1772,17 @@ export function registerThemeStudioTools(
       if (args.chatStageMode !== undefined) {
         patch.chatStageMode = args.chatStageMode;
       }
+      if (args.chatBackdropOpacity !== undefined) {
+        patch.chatBackdropOpacity = args.chatBackdropOpacity;
+      }
       if (args.chatScrimOpacity !== undefined) {
         patch.chatScrimOpacity = args.chatScrimOpacity;
+      }
+      if (args.chatScrimWidthPct !== undefined) {
+        patch.chatScrimWidthPct = args.chatScrimWidthPct;
+      }
+      if (args.chatScrimFeatherPct !== undefined) {
+        patch.chatScrimFeatherPct = args.chatScrimFeatherPct;
       }
       if (args.chatEffectBoost !== undefined) {
         patch.chatEffectBoost = args.chatEffectBoost;
@@ -1781,7 +1793,10 @@ export function registerThemeStudioTools(
 
       const chatStageChanged =
         patch.chatStageMode !== undefined ||
+        patch.chatBackdropOpacity !== undefined ||
         patch.chatScrimOpacity !== undefined ||
+        patch.chatScrimWidthPct !== undefined ||
+        patch.chatScrimFeatherPct !== undefined ||
         patch.chatEffectBoost !== undefined;
 
       if (

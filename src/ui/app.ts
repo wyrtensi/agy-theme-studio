@@ -655,7 +655,10 @@ function defaultSettings(): SettingsStore {
       onLongRun: false,
     },
     chatStageMode: "matte",
+    chatBackdropOpacity: 0.96,
     chatScrimOpacity: 0.56,
+    chatScrimWidthPct: 72,
+    chatScrimFeatherPct: 12,
     chatEffectBoost: 1.45,
   };
 }
