@@ -4,46 +4,79 @@
     <clipPath id="tile">
       <rect x="24" y="24" width="208" height="208" rx="48" ry="48"/>
     </clipPath>
+
+    <!-- Authentic modern Antigravity sculptural curved-A silhouette -->
+    <clipPath id="agyArch">
+      <path d="M 128 56
+               C 103 56, 94 94, 83 130
+               C 76 153, 66 170, 58 179
+               C 53 185, 57 192, 65 191
+               C 78 190, 91 174, 102 154
+               C 110 140, 118 132, 128 132
+               C 138 132, 146 140, 154 154
+               C 165 174, 178 190, 191 191
+               C 199 192, 203 185, 198 179
+               C 190 170, 180 153, 173 130
+               C 162 94, 153 56, 128 56 Z"/>
+    </clipPath>
+
     <linearGradient id="bg" x1="24" y1="24" x2="232" y2="232" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#141821"/>
-      <stop offset="100%" stop-color="#0b0e14"/>
+      <stop offset="0%" stop-color="#131929"/>
+      <stop offset="100%" stop-color="#0a0e18"/>
     </linearGradient>
-    <linearGradient id="archAccent" x1="128" y1="54" x2="188" y2="196" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#93c5fd"/>
-      <stop offset="55%" stop-color="#60a5fa"/>
-      <stop offset="100%" stop-color="#4f6ef7"/>
+
+    <!-- Silky multi-hue Antigravity mesh blend inside the curved-A -->
+    <linearGradient id="agyBaseBlue" x1="60" y1="192" x2="196" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="50%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#4f7cff"/>
     </linearGradient>
-    <linearGradient id="swatchBar" x1="88" y1="184" x2="168" y2="184" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#f8fafc"/>
-      <stop offset="50%" stop-color="#93c5fd"/>
-      <stop offset="100%" stop-color="#4f6ef7"/>
-    </linearGradient>
+    <radialGradient id="agyWarmCrest" cx="136" cy="64" r="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="38%" stop-color="#ef4444" stop-opacity="0.88"/>
+      <stop offset="76%" stop-color="#ef4444" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agyGoldTop" cx="118" cy="66" r="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#facc15"/>
+      <stop offset="52%" stop-color="#fbbf24" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agyGreenLeft" cx="92" cy="112" r="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.95"/>
+      <stop offset="48%" stop-color="#22c55e" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="agyCyanFoot" cx="76" cy="166" r="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.85"/>
+      <stop offset="65%" stop-color="#2563eb" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
   </defs>
 
-  <!-- Minimal dark architectural squircle with 10% safe margin -->
+  <!-- Minimal dark architectural tile with 10% safe margin -->
   <rect x="24" y="24" width="208" height="208" rx="48" ry="48" fill="url(#bg)"/>
 
   <g clip-path="url(#tile)">
-    <!-- Subtle diagonal tonal split (dark / theme surface cue, zero glow slop) -->
-    <polygon points="128,24 232,24 232,232 104,232" fill="#1b2232" fill-opacity="0.48"/>
+    <!-- Subtle dark/light tonal split (Theme Studio surface cue, zero slop) -->
+    <polygon points="134,24 232,24 232,232 108,232" fill="#1e273d" fill-opacity="0.46"/>
 
-    <!-- Antigravity-inspired soaring A-arch: crisp matte alabaster left wing -->
-    <path
-      d="M 128 58 L 72 184 C 69.5 189.6 73.6 196 79.8 196 L 97.5 196 C 101.6 196 105.2 193.5 106.8 189.7 L 128 138 L 128 58 Z"
-      fill="#f3f6fc"
-    />
+    <!-- Modern curved Antigravity arch with smooth multi-hue blend -->
+    <g clip-path="url(#agyArch)">
+      <rect x="48" y="48" width="160" height="156" fill="url(#agyBaseBlue)"/>
+      <rect x="48" y="48" width="160" height="156" fill="url(#agyGreenLeft)"/>
+      <rect x="48" y="48" width="160" height="156" fill="url(#agyCyanFoot)"/>
+      <rect x="48" y="48" width="160" height="156" fill="url(#agyWarmCrest)"/>
+      <rect x="48" y="48" width="160" height="156" fill="url(#agyGoldTop)"/>
+    </g>
 
-    <!-- Antigravity-inspired right wing: clean cobalt-blue theme accent -->
-    <path
-      d="M 128 58 L 184 184 C 186.5 189.6 182.4 196 176.2 196 L 158.5 196 C 154.4 196 150.8 193.5 149.2 189.7 L 128 138 L 128 58 Z"
-      fill="url(#archAccent)"
-    />
-
-    <!-- Floating theme-bar bridge (negative-space levitation cue) -->
-    <rect x="103" y="160" width="50" height="10" rx="5" fill="url(#swatchBar)"/>
+    <!-- Restrained 3-swatch Theme Studio palette indicator beneath the vault -->
+    <rect x="104" y="198" width="14" height="6" rx="3" fill="#38bdf8"/>
+    <rect x="121" y="198" width="14" height="6" rx="3" fill="#fbbf24"/>
+    <rect x="138" y="198" width="14" height="6" rx="3" fill="#f87171"/>
   </g>
 
-  <!-- Crisp 1.5px dual-mode hairline border -->
+  <!-- Crisp dual-mode hairline rim -->
   <rect x="24.75" y="24.75" width="206.5" height="206.5" rx="47.25" ry="47.25" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
   <rect x="24" y="24" width="208" height="208" rx="48" ry="48" fill="none" stroke="#000000" stroke-opacity="0.28" stroke-width="1"/>
 </svg>
